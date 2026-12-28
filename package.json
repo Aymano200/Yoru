@@ -1,5 +1,5 @@
 {
-  "name": "yoru-anime",
+  "name": "yoru-tizen",
   "version": "0.3.0",
   "description": "Yoru — interface anime immersive pour Samsung TizenBrew",
   "packageType": "app",
@@ -12,5 +12,17 @@
     "MediaPause",
     "MediaRewind",
     "MediaFastForward"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aymano200/Yoru.git"
+  },
+  "homepage": "https://github.com/Aymano200/Yoru#readme",
+  "bugs": {
+    "url": "https://github.com/Aymano200/Yoru/issues"
+  },
+  "files": [
+    "app",
+    "README.md"
   ]
 }
