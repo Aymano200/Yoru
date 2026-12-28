@@ -70,3 +70,62 @@ footer { font-size: 11px; padding-top: 32px; }
   .hero h1 { font-size: 54px; }
   .poster { height: 205px; }
 }
+
+
+/* TV XXL mode — optimized for viewing from the sofa */
+.sidebar { width: 275px; padding: 42px 25px 30px; }
+.brand { font-size: 34px; gap: 13px; margin: 0 0 76px 12px; }
+.mark { font-size: 40px; }
+.nav { padding: 23px 17px; margin: 8px 0; gap: 18px; font-size: 20px; border-radius: 13px; }
+.nav i { font-size: 31px; width: 30px; }
+.side-foot { font-size: 13px; }
+.main { padding: 42px 60px 34px; }
+header { margin-bottom: 30px; }
+.eyebrow { font-size: 14px; letter-spacing: 2.6px; }
+.tag { font-size: 13px; padding: 11px 17px; }
+.avatar { width: 44px; height: 44px; font-size: 19px; }
+.hero { height: 430px; border-radius: 20px; }
+.hero-copy { padding: 57px 0 0 58px; max-width: 65%; }
+.hero h1 { font-size: 60px; line-height: 1.06; margin: 19px 0; }
+.hero p { font-size: 19px; line-height: 1.65; max-width: 500px; }
+.primary,.secondary { padding: 19px 25px; font-size: 18px; border-radius: 11px; }
+.actions { gap: 16px; margin-top: 30px; }
+.sun { width: 315px; height: 315px; }
+.kanji { font-size: 220px; }
+.art-label { font-size: 14px; bottom: 32px; }
+.section { margin-top: 42px; }
+.section-head { margin-bottom: 20px; }
+.section-head h2 { font-size: 30px; margin-top: 9px; }
+.hint { font-size: 13px; }
+.grid { gap: 20px; }
+.poster { height: 225px; padding: 17px; }
+.poster:before { font-size: 135px; }
+.poster b { font-size: 20px; }
+.card-info { padding: 15px 16px 17px; }
+.card-info strong { font-size: 18px; }
+.card-info small { font-size: 14px; margin-top: 7px; }
+.empty { height: 90px; gap: 18px; padding: 15px 20px; }
+.empty>span { width: 52px; height: 52px; font-size: 20px; }
+.empty b { font-size: 18px; }
+.empty small { font-size: 14px; }
+footer { font-size: 13px; padding-top: 36px; }
+.detail { padding: 40px 65px; }
+.back { font-size: 18px; padding: 15px; }
+.detail-body { gap: 62px; }
+.detail-art { width: 360px; height: 480px; font-size: 145px; }
+.detail-copy h2 { font-size: 54px; }
+.meta { font-size: 18px; }
+.detail-copy p { font-size: 20px; line-height: 1.8; }
+.notice { font-size: 15px; padding: 17px; }
+.toast { font-size: 17px; padding: 16px 25px; }
+@media (max-height: 900px) {
+  .hero { height: 370px; }
+  .hero-copy { padding-top: 40px; }
+  .poster { height: 190px; }
+}
+@media (max-height: 760px) {
+  .hero { height: 315px; }
+  .hero h1 { font-size: 48px; }
+  .hero-copy { padding-top: 28px; }
+  .poster { height: 155px; }
+}
