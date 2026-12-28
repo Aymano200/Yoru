@@ -129,3 +129,16 @@ footer { font-size: 13px; padding-top: 36px; }
   .hero-copy { padding-top: 28px; }
   .poster { height: 155px; }
 }
+
+
+/* Catalogue dynamique AniList */
+.catalog-tools{display:flex;gap:14px;align-items:center;margin:0 0 16px;max-width:760px}
+.catalog-tools input{flex:1;min-width:0;background:#171722;border:1px solid #383044;color:#fff;border-radius:11px;padding:17px 20px;font:inherit;font-size:18px;outline:none}
+.catalog-tools input:focus{border-color:#bd75ff;box-shadow:0 0 0 3px rgba(189,117,255,.16)}
+.catalog-status{font-size:14px;color:#b6aebf;margin:0 0 18px;min-height:20px}
+.catalog-empty{color:#b6aebf;font-size:18px;padding:22px}
+.poster{background-color:#171722;background-size:cover;background-position:center}
+.poster b{display:block;position:relative;z-index:1;text-shadow:0 2px 8px #000}
+.card:focus .poster{outline:3px solid #c18bff;outline-offset:3px}
+.catalog-tools button:disabled{opacity:.55}
+@media(max-width:1000px){.catalog-tools{max-width:100%}.catalog-tools input{font-size:16px;padding:14px}}
