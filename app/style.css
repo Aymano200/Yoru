@@ -7,3 +7,66 @@
 .detail{position:fixed;inset:0;background:radial-gradient(ellipse at 80% 20%,#411b43,#0a0910 65%);z-index:5;padding:25px 45px}.hidden{display:none}.back{background:transparent;border:0;color:#ddd;font-weight:700;letter-spacing:1px;padding:10px}.detail-body{height:85%;display:flex;align-items:center;gap:42px;max-width:900px;margin:auto}.detail-art{width:250px;height:345px;flex:none;border-radius:13px;background:linear-gradient(145deg,#752c8c,#e74368);display:grid;place-items:center;font:700 100px Georgia;color:#ffffff77;box-shadow:0 20px 60px #0008}.detail-copy h2{font-size:36px;margin:12px 0}.meta{color:#c5b6d5;font-size:12px}.detail-copy p{color:#bcb4c7;line-height:1.7;max-width:470px}.notice{display:block;margin-top:22px;padding:12px;border-left:2px solid var(--purple);background:#ffffff0a;color:#aaa1b4;font-size:11px;max-width:500px}.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#241b31;border:1px solid #a45bdf66;padding:11px 18px;border-radius:8px;color:white;font-size:12px;opacity:0;transition:opacity .2s;z-index:10}.toast.show{opacity:1}
 :focus{outline:3px solid #c18bff!important;outline-offset:3px}.card:focus{transform:scale(1.035);border-color:#c18bff}
 @media(max-width:900px){.sidebar{width:150px;padding:22px 10px}.main{padding:20px}.grid{grid-template-columns:repeat(4,minmax(0,1fr))}.hero h1{font-size:30px}}
+
+
+/* TV readability pass — larger controls, typography and artwork */
+html { font-size: 18px; }
+body { font-size: 18px; }
+.sidebar { width: 230px; padding: 38px 22px 28px; }
+.brand { font-size: 29px; margin: 0 0 66px 10px; }
+.mark { font-size: 34px; }
+.nav { padding: 19px 15px; margin: 6px 0; gap: 16px; font-size: 17px; border-radius: 11px; }
+.nav i { font-size: 27px; width: 26px; }
+.side-foot { font-size: 11px; }
+.main { padding: 36px 52px 28px; }
+header { margin-bottom: 26px; }
+.eyebrow { font-size: 12px; letter-spacing: 2.3px; }
+.tag { font-size: 11px; padding: 10px 15px; }
+.avatar { width: 38px; height: 38px; font-size: 17px; }
+.hero { height: 360px; border-radius: 18px; }
+.hero-copy { padding: 49px 0 0 50px; max-width: 62%; }
+.hero h1 { font-size: 48px; line-height: 1.06; margin: 16px 0; }
+.hero p { font-size: 16px; line-height: 1.65; max-width: 430px; }
+.primary,.secondary { padding: 16px 21px; font-size: 15px; border-radius: 10px; }
+.actions { gap: 14px; margin-top: 25px; }
+.sun { width: 265px; height: 265px; }
+.kanji { font-size: 185px; }
+.art-label { font-size: 12px; bottom: 28px; }
+.section { margin-top: 35px; }
+.section-head { margin-bottom: 17px; }
+.section-head h2 { font-size: 25px; margin-top: 7px; }
+.hint { font-size: 11px; }
+.grid { gap: 17px; }
+.card { border-radius: 11px; }
+.poster { height: 185px; padding: 14px; }
+.poster:before { font-size: 112px; }
+.poster b { font-size: 17px; }
+.card-info { padding: 12px 13px 14px; }
+.card-info strong { font-size: 15px; }
+.card-info small { font-size: 12px; margin-top: 6px; }
+.empty { height: 78px; gap: 16px; padding: 13px 17px; }
+.empty>span { width: 46px; height: 46px; font-size: 18px; }
+.empty b { font-size: 15px; }
+.empty small { font-size: 12px; }
+footer { font-size: 11px; padding-top: 32px; }
+.detail { padding: 34px 58px; }
+.back { font-size: 15px; padding: 13px; }
+.detail-body { gap: 54px; }
+.detail-art { width: 310px; height: 420px; font-size: 125px; }
+.detail-copy h2 { font-size: 46px; }
+.meta { font-size: 15px; }
+.detail-copy p { font-size: 17px; line-height: 1.75; }
+.notice { font-size: 13px; padding: 15px; }
+.toast { font-size: 15px; padding: 14px 22px; }
+@media (max-height: 800px) {
+  .hero { height: 310px; }
+  .hero-copy { padding-top: 34px; }
+  .poster { height: 155px; }
+}
+@media (min-width: 1500px) {
+  .sidebar { width: 250px; }
+  .main { padding: 42px 60px 32px; }
+  .hero { height: 400px; }
+  .hero h1 { font-size: 54px; }
+  .poster { height: 205px; }
+}
