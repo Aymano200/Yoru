@@ -174,3 +174,17 @@ footer { font-size: 13px; padding-top: 36px; }
 #detailStatus {margin-top:14px;}
 @media(max-width:1350px){.grid{grid-template-columns:repeat(4,minmax(0,1fr));}.detail-body{gap:30px;}.detail-copy h2{font-size:36px;}}
 @media(max-width:1050px){.sidebar{width:210px; padding:25px 15px;}.main{padding:26px 32px;}.brand{margin-bottom:40px;font-size:27px;}.nav{font-size:17px;padding:17px 12px;}.grid{grid-template-columns:repeat(3,minmax(0,1fr));}.detail{padding:22px 32px;}.detail-copy h2{font-size:31px;}.detail-copy p{font-size:17px;}}
+
+/* Anime-Sama access — full viewport, external fallback always visible. */
+.watch-panel{position:fixed;inset:0;z-index:8;background:#0c0b13;color:var(--text);overflow:auto}
+.watch-settings{max-width:900px;margin:auto;padding:24px 42px 42px}
+.watch-settings h2{font-size:34px;margin:16px 0}
+.watch-settings p{font-size:17px;line-height:1.45;margin:12px 0}
+.watch-settings label{display:block;font-size:17px;font-weight:bold;margin:14px 0 7px}
+.watch-settings input{width:100%;padding:14px 16px;border:1px solid #63506f;border-radius:9px;color:#fff;background:#211a2c;font:inherit}
+.watch-settings .actions{margin:15px 0;align-items:center;flex-wrap:wrap}
+.watch-settings .detail-links{margin:10px 0}
+.watch-web{height:100%;display:flex;flex-direction:column;background:#08070c}
+.watch-bar{display:flex;gap:12px;padding:12px 20px;flex-wrap:wrap}
+.watch-web iframe{flex:1;min-height:0;width:100%;border:0;background:#fff}
+.watch-note{margin:0;padding:10px 20px;color:#cfc6dc;font-size:15px}
