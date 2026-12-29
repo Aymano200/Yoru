@@ -1,4 +1,4 @@
-/* Yoru 0.4.0 — browser-native, no account required */
+/* Yoru 0.5.0 — browser-native, no account required */
 const API_URL = "https://graphql.anilist.co";
 const FIELDS = `id title { romaji english } description(asHtml: false)
   genres seasonYear format status averageScore episodes
@@ -125,6 +125,72 @@ function showExternal(url){const safe=https(url);if(!safe)return;
     }else window.open(safe,"_blank","noopener,noreferrer");
   }catch(e){toast("Impossible d’ouvrir le lien sur cet appareil.");}
 }
+// Anime-Sama publishes catalogue and season pages; a title-to-slug guess is
+// editable and never treated as a verified match or an available stream.
+const SOURCE_DEFAULT="https://anime-sama.to";
+let watchOrigin=null, watchAnime=null, watchSeason=1, watchLanguage="vostfr", watchURL=null;
+function sourceOrigin(value){
+  try{const u=new URL(String(value).trim());return u.protocol==="https:"&&!u.username&&!u.password&&u.pathname==="/"&&!u.search&&!u.hash?u.origin:null;}catch(e){return null;}
+}
+function titleSlug(value){
+  return String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/['’]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
+}
+function sourcePage(domain,slug,season,language){
+  const base=sourceOrigin(domain);if(!base)return null;
+  if(slug===null)return base+"/catalogue/";
+  const id=String(slug||"").trim().toLowerCase();
+  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))return null;
+  if(season==null)return base+"/catalogue/"+id+"/";
+  if(!Number.isInteger(season)||season<1||season>100||!["vostfr","vf"].includes(language))return null;
+  return base+"/catalogue/"+id+"/saison"+season+"/"+language+"/";
+}
+function watchPrefs(){const p=read("yoru-source-prefs",{});return p&&typeof p==="object"&&!Array.isArray(p)?p:{};}
+function renderWatchOptions(){
+  $("#seasonLabel").textContent="Saison "+watchSeason;
+  $("#seasonMinus").disabled=watchSeason<=1;$("#seasonPlus").disabled=watchSeason>=100;
+  $("#languageBtn").textContent=watchLanguage.toUpperCase();
+}
+function openWatch(a){
+  watchOrigin=document.activeElement;watchAnime=a||null;watchURL=null;
+  const p=watchPrefs(),savedTitle=a&&p[a.id]||{};
+  $("#sourceDomain").value=sourceOrigin(read("yoru-source-domain",SOURCE_DEFAULT))||SOURCE_DEFAULT;
+  const aliases=a?Array.from(new Set([titleSlug(a.title&&a.title.romaji),titleSlug(a.title&&a.title.english)].filter(Boolean))):[];
+  $("#sourceSlug").value=savedTitle.slug||aliases[0]||"";
+  watchSeason=Number.isInteger(savedTitle.season)&&savedTitle.season>=1&&savedTitle.season<=100?savedTitle.season:1;
+  watchLanguage=savedTitle.language==="vf"?"vf":"vostfr";
+  $("#watchTitle").textContent=a?title(a):"Anime-Sama";
+  $("#watchStatus").textContent=a?"Vérifie le titre et choisis une page à ouvrir.":"Accède directement au catalogue du site.";
+  $("#watchAnime").classList.toggle("hidden",!a);
+  const aliasBox=$("#sourceAliases");aliasBox.textContent="";
+  aliases.forEach(slug=>aliasBox.appendChild(button(slug,()=>{$("#sourceSlug").value=slug;})));
+  renderWatchOptions();
+  $("#watchSettings").classList.remove("hidden");$("#watchWeb").classList.add("hidden");
+  $("#watchPanel").classList.remove("hidden");focus(a?$("#openAnime"):$("#openCatalog"));
+}
+function stopWatchFrame(){ $("#sourceFrame").src="about:blank";watchURL=null; }
+function watchOptions(){stopWatchFrame();$("#watchWeb").classList.add("hidden");$("#watchSettings").classList.remove("hidden");focus(watchAnime?$("#openAnime"):$("#openCatalog"));}
+function closeWatch(){stopWatchFrame();$("#watchPanel").classList.add("hidden");$("#watchWeb").classList.add("hidden");focus(watchOrigin);watchOrigin=null;}
+function launchWatch(kind){
+  const domain=sourceOrigin($("#sourceDomain").value);
+  const slug=kind==="catalog"?null:$("#sourceSlug").value.trim().toLowerCase();
+  const url=sourcePage(domain,slug,kind==="season"?watchSeason:null,watchLanguage);
+  if(!url){$("#watchStatus").textContent="Adresse HTTPS ou identifiant invalide. Corrige les champs puis réessaie.";return;}
+  write("yoru-source-domain",domain);
+  if(watchAnime&&slug){const p=watchPrefs();p[watchAnime.id]={slug,season:watchSeason,language:watchLanguage};write("yoru-source-prefs",p);}
+  watchURL=url;$("#watchSettings").classList.add("hidden");$("#watchWeb").classList.remove("hidden");
+  $("#sourceFrame").src=url;focus($("#webExternal"));
+}
+function openWatchExternal(){
+  if(!watchURL)return;
+  const url=watchURL;
+  // TizenBrew launches app modules in a browser context. A top-level page
+  // avoids third-party iframe restrictions; a failed popup uses this window.
+  if(window.tizen&&window.tizen.application&&typeof window.tizen.ApplicationControl==="function"){
+    try{const control=new window.tizen.ApplicationControl("http://tizen.org/appcontrol/operation/view",url);
+      window.tizen.application.launchAppControl(control,null,()=>{},()=>window.location.assign(url));return;}catch(e){}
+  }
+  window.location.assign(url);
+}
 function links(a){
   const sources=$("#sources");sources.textContent="";const seen=new Set();
   const link=(label,url)=>{const safe=https(url);if(!safe||seen.has(safe))return;seen.add(safe);sources.appendChild(button(label+" ↗",()=>showExternal(safe)));};
@@ -157,7 +223,7 @@ function close(){++detailSequence;if(stack.length){displayDetail(stack.pop());$(
 }
 function focus(el){if(!el)return;el.focus();if(el.scrollIntoView){try{el.scrollIntoView({block:"nearest",inline:"nearest"});}catch(e){el.scrollIntoView(false);}}}
 function move(key){
-  const modal=!$("#detail").classList.contains("hidden"),root=modal?$("#detail"):$("#shell");
+  const watch=!$("#watchPanel").classList.contains("hidden"),modal=!$("#detail").classList.contains("hidden"),root=watch?$("#watchPanel"):modal?$("#detail"):$("#shell");
   const candidates=Array.from(root.querySelectorAll("button,input")).filter(el=>el.offsetParent!==null&&!el.disabled);
   const active=document.activeElement;if(candidates.indexOf(active)<0){focus(candidates[0]);return;}
   const a=active.getBoundingClientRect(),ax=(a.left+a.right)/2,ay=(a.top+a.bottom)/2,horizontal=key==="ArrowLeft"||key==="ArrowRight",sign=key==="ArrowLeft"||key==="ArrowUp"?-1:1;
@@ -172,12 +238,20 @@ $("#searchBtn").onclick=search;$("#more").onclick=()=>loadCatalog(true);
 $("#sortBtn").onclick=()=>{sort=(sort+1)%sorts.length;updateFilters();loadCatalog(false);};
 $("#formatBtn").onclick=()=>{format=(format+1)%formats.length;updateFilters();loadCatalog(false);};
 $("#genreBtn").onclick=()=>{genre=(genre+1)%genres.length;updateFilters();loadCatalog(false);};
+$("#watch").onclick=()=>openWatch(selected);
+$("#animeSamaHome").onclick=()=>openWatch(null);
+$("#watchBack").onclick=closeWatch;$("#webClose").onclick=closeWatch;$("#webBack").onclick=watchOptions;
+$("#openAnime").onclick=()=>launchWatch("anime");$("#openSeason").onclick=()=>launchWatch("season");$("#openCatalog").onclick=()=>launchWatch("catalog");
+$("#seasonMinus").onclick=()=>{watchSeason=Math.max(1,watchSeason-1);renderWatchOptions();};
+$("#seasonPlus").onclick=()=>{watchSeason=Math.min(100,watchSeason+1);renderWatchOptions();};
+$("#languageBtn").onclick=()=>{watchLanguage=watchLanguage==="vf"?"vostfr":"vf";renderWatchOptions();};
+$("#webExternal").onclick=openWatchExternal;$("#webFocus").onclick=()=>focus($("#sourceFrame"));
 $("#back").onclick=close;$("#minus").onclick=()=>setProgress(-1);$("#plus").onclick=()=>setProgress(1);
 $("#favorite").onclick=()=>{if(!selected)return;const f=ids(),add=!f.includes(selected.id);if(write("yoru-favs",add?f.concat(selected.id):f.filter(x=>x!==selected.id))){remember(selected);updateDetailControls();toast(add?"Ajouté à ta collection":"Retiré de ta collection");}};
 document.addEventListener("keydown",e=>{
   const modal=!$("#detail").classList.contains("hidden"),active=document.activeElement,input=active&&active.tagName==="INPUT";
-  if(e.key==="Escape"||e.keyCode===10009||(e.key==="Backspace"&&!input)){if(modal){e.preventDefault();e.stopPropagation();close();}else if(current!=="home"&&!input){e.preventDefault();view("home");focus($("#nav .active"));}return;}
-  if(e.key==="Enter"||e.keyCode===13){if(input){e.preventDefault();search();focus($("#searchBtn").disabled?$("#sortBtn"):$("#searchBtn"));}else if(active&&active.tagName==="BUTTON"){e.preventDefault();active.click();}return;}
+  if(e.key==="Escape"||e.keyCode===10009||(e.key==="Backspace"&&!input)){if(!$("#watchPanel").classList.contains("hidden")){e.preventDefault();e.stopPropagation();if(!$("#watchWeb").classList.contains("hidden"))watchOptions();else closeWatch();}else if(modal){e.preventDefault();e.stopPropagation();close();}else if(current!=="home"&&!input){e.preventDefault();view("home");focus($("#nav .active"));}return;}
+  if(e.key==="Enter"||e.keyCode===13){if(input){e.preventDefault();if(!$("#watchPanel").classList.contains("hidden")){focus(watchAnime?$("#openAnime"):$("#openCatalog"));return;}search();focus($("#searchBtn").disabled?$("#sortBtn"):$("#searchBtn"));}else if(active&&active.tagName==="BUTTON"){e.preventDefault();active.click();}return;}
   const key=e.key||({37:"ArrowLeft",38:"ArrowUp",39:"ArrowRight",40:"ArrowDown"}[e.keyCode]);if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(key))return;
   if(input&&(key==="ArrowLeft"||key==="ArrowRight"))return;
   e.preventDefault();move(key);
