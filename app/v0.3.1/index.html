@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="shell">
+<div class="shell" id="shell">
 <aside class="sidebar">
   <div class="brand"><span class="mark">夜</span><span>YORU</span></div>
   <nav id="nav">
@@ -22,8 +22,8 @@
   </nav>
   <div class="side-foot"><span></span> EXPÉRIENCE TV</div>
 </aside>
-<main class="main">
-  <header><div class="eyebrow">VOTRE UNIVERS ANIME</div><div class="top-right"><span class="tag">APERÇU · 0.3.2</span><span class="avatar">Y</span></div></header>
+<main class="main" id="main">
+  <header><div class="eyebrow">VOTRE UNIVERS ANIME</div><div class="top-right"><span class="tag">YORU · 0.4.0</span><span class="avatar">Y</span></div></header>
   <section class="hero" id="hero">
     <div class="hero-copy"><div class="eyebrow red">UNE AUTRE DIMENSION</div>
       <h1>TON PROCHAIN<br><em>MONDE</em> T'ATTEND.</h1>
@@ -32,14 +32,18 @@
     </div>
     <div class="art"><div class="sun"></div><div class="kanji">夜</div><div class="art-label">DÉCOUVRE<br>L'INFINI</div></div>
   </section>
-  <section class="section"><div class="section-head"><div><div class="eyebrow">SÉLECTION YORU</div><h2 id="sectionTitle">À découvrir</h2></div><div class="hint">FLÈCHES POUR NAVIGUER · OK POUR CHOISIR</div></div><div class="catalog-tools"><input id="searchInput" type="search" placeholder="Rechercher un anime..." autocomplete="off"><button class="secondary" id="searchBtn">Rechercher</button></div><div class="catalog-status" id="catalogStatus" aria-live="polite">Chargement du catalogue...</div><div class="grid" id="catalog"></div></section>
-  <section class="section continue" id="continue"><div class="section-head"><div><div class="eyebrow">REPRENDRE LE FIL</div><h2>Continuer à regarder</h2></div></div><div class="empty"><span>▶</span><div><b>Votre historique apparaîtra ici</b><small>La progression sera sauvegardée sur cet appareil.</small></div></div></section>
+  <section class="section"><div class="section-head"><div><div class="eyebrow">SÉLECTION YORU</div><h2 id="sectionTitle">À découvrir</h2></div><div class="hint">FLÈCHES POUR NAVIGUER · OK POUR CHOISIR</div></div><div class="catalog-tools" id="catalogTools"><input id="searchInput" type="search" placeholder="Rechercher un anime..." autocomplete="off"><button class="secondary" id="searchBtn">Rechercher</button></div><div class="filters" id="filters"><button class="secondary filter" id="sortBtn">Tri : tendances</button><button class="secondary filter" id="formatBtn">Format : tous</button><button class="secondary filter" id="genreBtn">Genre : tous</button></div><div class="catalog-status" id="catalogStatus" aria-live="polite">Chargement du catalogue...</div><div class="grid" id="catalog"></div><div class="pager"><button class="secondary hidden" id="more">Afficher plus</button></div></section>
+  <section class="section continue" id="continue"><div class="section-head"><div><div class="eyebrow">REPRENDRE LE FIL</div><h2>Dernières fiches consultées</h2></div></div><div class="grid" id="recent"></div></section>
   <footer>YORU <span>•</span> UNE EXPÉRIENCE ANIME POUR LE GRAND ÉCRAN</footer>
 </main>
 </div>
 <section class="detail hidden" id="detail" role="dialog" aria-modal="true">
   <button class="back" id="back">←　RETOUR</button>
-  <div class="detail-body"><div class="detail-art" id="detailArt">夜</div><div class="detail-copy"><div class="eyebrow red">FICHE ANIME</div><h2 id="detailTitle"></h2><div id="detailMeta" class="meta"></div><p id="detailDesc"></p><div class="actions"><button class="primary" id="play">Voir les options</button><button class="secondary" id="favorite">♡　Ajouter à ma collection</button></div><small class="notice">La lecture sera disponible lorsqu'une source vidéo autorisée et compatible sera configurée.</small></div></div>
+  <div class="detail-body"><div class="detail-art" id="detailArt">夜</div><div class="detail-copy" id="detailCopy"><div class="eyebrow red">FICHE ANIME</div><h2 id="detailTitle"></h2><div id="detailMeta" class="meta"></div><div id="detailGenres" class="meta"></div><p id="detailDesc"></p><div class="actions"><button class="secondary" id="favorite">♡　Ajouter à ma collection</button></div>
+      <div class="progress-panel"><h3>Ma progression</h3><div class="progress-controls"><button class="secondary" id="minus" aria-label="Retirer un épisode">−</button><div id="progressText" aria-live="polite"></div><button class="primary" id="plus" aria-label="Ajouter un épisode">+</button></div></div>
+      <div id="detailStatus" class="catalog-status" aria-live="polite"></div>
+      <div id="sourcesPanel" class="detail-section"><h3>Où regarder</h3><div id="sources" class="detail-links"></div></div>
+      <div id="relationsPanel" class="detail-section"><h3>Saisons et titres associés</h3><div id="relations" class="detail-links"></div></div></div></div>
 </section>
 <div class="toast" id="toast"></div>
 <script src="app.js"></script>

@@ -1,107 +1,185 @@
-const API_URL="https://graphql.anilist.co";
-const ANIME_QUERY=`
-query ($search: String, $sort: [MediaSort]) {
-  Page(page: 1, perPage: 12) {
-    media(type: ANIME, isAdult: false, search: $search, sort: $sort) {
-      id
-      title { romaji english }
-      description(asHtml: false)
-      genres
-      seasonYear
-      averageScore
-      episodes
-      coverImage { large extraLarge }
-      bannerImage
-      siteUrl
-    }
+/* Yoru 0.4.0 — browser-native, no account required */
+const API_URL = "https://graphql.anilist.co";
+const FIELDS = `id title { romaji english } description(asHtml: false)
+  genres seasonYear format status averageScore episodes
+  coverImage { large extraLarge } bannerImage siteUrl`;
+const CATALOG = `query ($page:Int,$search:String,$sort:[MediaSort],$format:MediaFormat,$genre:String) {
+  Page(page:$page, perPage:15) {
+    pageInfo { hasNextPage }
+    media(type:ANIME,isAdult:false,search:$search,sort:$sort,format:$format,genre:$genre) { ${FIELDS} }
   }
 }`;
-const $=s=>document.querySelector(s);
-let current="home",chosen=null,lastFocus=null,focusables=[],animes=[],searchTimer=null,requestNumber=0;
-function favs(){try{return JSON.parse(localStorage.getItem("yoru-favs")||"[]")}catch(e){return[]}}
-function toast(s){const t=$("#toast");t.textContent=s;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2200)}
-function refresh(){focusables=[...document.querySelectorAll("button,input")].filter(x=>x.offsetParent!==null&&!x.disabled)}
-function cleanDescription(value){const el=document.createElement("div");el.innerHTML=value||"";return (el.textContent||el.innerText||"").replace(/\s+/g," ").trim()}
-function titleOf(a){return a.title?.english||a.title?.romaji||"Anime sans titre"}
-function setStatus(message){$("#catalogStatus").textContent=message}
-function cards(items){
- const grid=$("#catalog");grid.innerHTML="";
- if(!items.length){const empty=document.createElement("p");empty.className="catalog-empty";empty.textContent="Aucun anime à afficher.";grid.appendChild(empty);refresh();return}
- items.forEach(a=>{
-  const b=document.createElement("button");b.className="card";b.type="button";
-  const poster=document.createElement("div");poster.className="poster";
-  const image=a.coverImage?.extraLarge||a.coverImage?.large;
-  if(image){poster.style.backgroundImage="linear-gradient(0deg,rgba(8,8,15,.88),rgba(8,8,15,.08) 70%),url("+JSON.stringify(image)+")";poster.style.backgroundSize="cover";poster.style.backgroundPosition="center"}
-  const name=document.createElement("b");name.textContent=titleOf(a);poster.appendChild(name);
-  const info=document.createElement("div");info.className="card-info";
-  const strong=document.createElement("strong");strong.textContent=titleOf(a);
-  const small=document.createElement("small");small.textContent=[a.seasonYear||"Année inconnue",(a.genres||[]).slice(0,2).join(" · ")].filter(Boolean).join(" · ");
-  info.append(strong,small);b.append(poster,info);b.addEventListener("click",()=>open(a));grid.appendChild(b);
- });
- refresh();
+const DETAIL = `query ($id:Int) { Media(id:$id,type:ANIME,isAdult:false) {
+  ${FIELDS}
+  relations { edges { relationType node { ${FIELDS} type isAdult } } }
+  externalLinks { site url type }
+  streamingEpisodes { title url site }
+} }`;
+const BY_IDS = `query ($ids:[Int]) { Page(page:1, perPage:25) {
+  media(id_in:$ids,type:ANIME,isAdult:false) { ${FIELDS} }
+} }`;
+const $ = s => document.querySelector(s);
+const sorts = [["TRENDING_DESC","tendances"],["POPULARITY_DESC","popularité"],["SCORE_DESC","mieux notés"],["START_DATE_DESC","récents"]];
+const formats = [[null,"tous"],["TV","séries"],["MOVIE","films"],["OVA","OVA"],["ONA","ONA"],["SPECIAL","spéciaux"]];
+const genres = [[null,"tous"],["Action","action"],["Adventure","aventure"],["Comedy","comédie"],["Drama","drame"],["Fantasy","fantasy"],["Mystery","mystère"],["Romance","romance"],["Sci-Fi","science-fiction"],["Slice of Life","tranche de vie"],["Sports","sport"],["Thriller","thriller"]];
+const formatNames = {TV:"Série TV",TV_SHORT:"Série courte",MOVIE:"Film",OVA:"OVA",ONA:"ONA",SPECIAL:"Spécial",MUSIC:"Musique"};
+const statusNames = {FINISHED:"Terminé",RELEASING:"En cours",NOT_YET_RELEASED:"À venir",CANCELLED:"Annulé",HIATUS:"En pause"};
+const relationNames = {PREQUEL:"Avant",SEQUEL:"Suite",SIDE_STORY:"Histoire annexe",PARENT:"Série principale",ALTERNATIVE:"Alternative",SPIN_OFF:"Spin-off",SUMMARY:"Résumé",COMPILATION:"Compilation",OTHER:"Associé"};
+let current="home", list=[], page=1, hasMore=false, busy=false, sequence=0, detailSequence=0, selected=null, stack=[], origin=null, sort=0, format=0, genre=0, query="", toastTimer;
+function read(key,fallback){try{const v=JSON.parse(localStorage.getItem(key)||"null");return v===null?fallback:v;}catch(e){return fallback;}}
+function write(key,value){try{localStorage.setItem(key,JSON.stringify(value));return true;}catch(e){toast("Stockage local indisponible.");return false;}}
+function ids(){const v=read("yoru-favs",[]);return Array.isArray(v)?v.filter(x=>Number.isInteger(x)&&x>0):[];}
+function saved(){const v=read("yoru-saved-v2",{});return v&&typeof v==="object"&&!Array.isArray(v)?v:{};}
+function historyIds(){const v=read("yoru-history-v2",[]);return Array.isArray(v)?v.filter(x=>Number.isInteger(x)&&x>0):[];}
+function progress(){const v=read("yoru-progress-v2",{});return v&&typeof v==="object"?v:{};}
+function title(a){return (a.title&&(a.title.english||a.title.romaji))||"Anime sans titre";}
+function clean(s){return String(s||"").replace(/<br\s*\/?\s*>/gi," ").replace(/<[^>]*>/g," ").replace(/&(?:amp|lt|gt|quot|#39|nbsp);/g,c=>({"&amp;":"&","&lt;":"<","&gt;":">","&quot;":"\"","&#39;":"'","&nbsp;":" "}[c])).replace(/\s+/g," ").trim();}
+function https(s){try{const u=new URL(s);return u.protocol==="https:"?u.href:null;}catch(e){return null;}}
+function poster(a){return https(a.coverImage&&(a.coverImage.extraLarge||a.coverImage.large));}
+function paint(el,a){const img=poster(a);el.style.backgroundImage=img?"linear-gradient(0deg,rgba(8,8,15,.75),rgba(8,8,15,.06) 70%),url("+JSON.stringify(img)+")":"linear-gradient(145deg,#31214a,#642744)";}
+function snapshot(a){return {id:a.id,title:a.title,description:a.description,genres:a.genres,seasonYear:a.seasonYear,format:a.format,status:a.status,averageScore:a.averageScore,episodes:a.episodes,coverImage:a.coverImage,bannerImage:a.bannerImage,siteUrl:a.siteUrl};}
+function remember(a){const map=saved();map[a.id]=snapshot(a);const keep=Array.from(new Set(ids().concat(historyIds(),a.id))).slice(0,200);const next={};keep.forEach(id=>{if(map[id])next[id]=map[id];});write("yoru-saved-v2",next);}
+function toast(s){const t=$("#toast");t.textContent=s;t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),2600);}
+function status(s){$("#catalogStatus").textContent=s;}
+function button(label,fn,klass){const b=document.createElement("button");b.type="button";b.className=klass||"secondary";b.textContent=label;b.onclick=fn;return b;}
+async function api(query,variables){
+  let timer;const controller=typeof AbortController==="function"?new AbortController():null;
+  try {
+    const opts={method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({query,variables})};
+    if(controller){opts.signal=controller.signal;timer=setTimeout(()=>controller.abort(),15000);}
+    const r=await fetch(API_URL,opts);
+    if(r.status===429)throw Error("AniList est temporairement limité. Réessaie plus tard.");
+    if(!r.ok)throw Error("AniList : erreur "+r.status);
+    const j=await r.json();if(j.errors&&j.errors.length)throw Error(j.errors[0].message||"Erreur AniList");
+    if(!j.data)throw Error("Réponse vide");return j.data;
+  }finally{clearTimeout(timer);}
 }
-async function loadAnime(search=""){
- const request=++requestNumber;
- setStatus(search?"Recherche en cours...":"Chargement des tendances AniList...");
- $("#searchBtn").disabled=true;
- try{
-  const response=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({query:ANIME_QUERY,variables:{search:search||null,sort:search?["SEARCH_MATCH"]:["TRENDING_DESC"]}})});
-  if(response.status===429)throw new Error("Limite temporaire AniList atteinte. Réessaie dans une minute.");
-  if(!response.ok)throw new Error("AniList a répondu avec le code "+response.status+".");
-  const payload=await response.json();
-  if(payload.errors?.length)throw new Error(payload.errors[0].message||"Erreur AniList.");
-  if(request!==requestNumber)return;
-  animes=payload.data?.Page?.media||[];
-  cards(animes);
-  setStatus(search?animes.length+" résultat(s) pour « "+search+" ».":"Tendances du moment · Données fournies par AniList");
- }catch(error){
-  if(request!==requestNumber)return;
-  setStatus("Impossible de charger le catalogue : "+error.message);
-  cards([]);
- }finally{if(request===requestNumber){$("#searchBtn").disabled=false;refresh()}}
+function render(items,selector){
+  const grid=$(selector);grid.textContent="";
+  if(!items.length){const empty=document.createElement("p");empty.className="catalog-empty";empty.textContent=selector==="#recent"?"Aucune fiche consultée pour le moment.":"Aucun anime à afficher.";grid.appendChild(empty);return;}
+  items.forEach(a=>{
+    const b=button("",()=>openDetail(a,false),"card");b.dataset.animeId=a.id;
+    const pic=document.createElement("div");pic.className="poster";paint(pic,a);
+    const info=document.createElement("div");info.className="card-info";
+    const name=document.createElement("strong");name.textContent=title(a);
+    const meta=document.createElement("small");meta.textContent=[a.seasonYear,formatNames[a.format],a.averageScore?"★ "+a.averageScore:null].filter(Boolean).join(" · ");
+    const n=Number(progress()[a.id])||0;
+    if(n>0){const flag=document.createElement("span");flag.className="watched-badge";flag.textContent=n+(a.episodes?"/"+a.episodes:"")+" vus";pic.appendChild(flag);}
+    info.appendChild(name);info.appendChild(meta);b.appendChild(pic);b.appendChild(info);grid.appendChild(b);
+  });
 }
-function runSearch(){const value=$("#searchInput").value.trim();loadAnime(value)}
-function open(a){
- chosen=a;lastFocus=document.activeElement;
- const image=a.coverImage?.extraLarge||a.coverImage?.large;
- $("#detailArt").textContent="";
- $("#detailArt").style.backgroundImage=image?'linear-gradient(0deg,rgba(8,8,15,.4),rgba(8,8,15,.05)),url("'+image.replace(/"/g,"%22")+'")':"linear-gradient(145deg,#1b3152,#6a2b71)";
- $("#detailArt").style.backgroundSize="cover";$("#detailArt").style.backgroundPosition="center";
- $("#detailTitle").textContent=titleOf(a);
- $("#detailMeta").textContent=[a.seasonYear,a.format,a.episodes?a.episodes+" épisodes":null,a.averageScore?"Score "+a.averageScore+"/100":null,(a.genres||[]).slice(0,3).join(" · ")].filter(Boolean).join(" · ");
- $("#detailDesc").textContent=cleanDescription(a.description)||"Aucun synopsis disponible.";
- updateFav();$("#detail").classList.remove("hidden");$("#back").focus();
+function refreshRecent(){const map=saved();render(historyIds().map(id=>map[id]).filter(Boolean).slice(0,5),"#recent");}
+function localRender(){const map=saved();const keys=current==="collection"?ids():historyIds();render(keys.map(id=>map[id]).filter(Boolean),"#catalog");return keys.filter(id=>!map[id]);}
+async function loadLocal(){
+  const token=++sequence;busy=false;const missing=localRender();
+  status(current==="collection"?"Tes favoris enregistrés sur cet appareil.":"Fiches consultées récemment.");
+  if(!missing.length)return;
+  status("Récupération de tes anciens favoris…");
+  try{for(let i=0;i<missing.length;i+=25){
+    const data=await api(BY_IDS,{ids:missing.slice(i,i+25)});
+    if(token!==sequence)return;
+    (data.Page.media||[]).forEach(remember);
+  }if(token===sequence){localRender();status("Enregistrés sur cet appareil.");}}
+  catch(e){if(token===sequence)status("Favoris enregistrés ; certaines fiches restent indisponibles.");}
 }
-function updateFav(){$("#favorite").textContent=favs().includes(chosen.id)?"✓　Dans ma collection":"♡　Ajouter à ma collection"}
-function close(){$("#detail").classList.add("hidden");if(lastFocus)lastFocus.focus()}
-function view(v){
- current=v;document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.view===v));
- $("#hero").style.display=v==="home"?"":"none";$("#continue").style.display=v==="home"?"":"none";
- $("#sectionTitle").textContent=v==="collection"?"Ma collection":v==="history"?"Historique":v==="explore"?"Explorer":"À découvrir";
- if(v==="collection"){const list=animes.filter(a=>favs().includes(a.id));cards(list);setStatus("Tes favoris enregistrés sur cet appareil.");}
- else if(v==="history"){cards([]);setStatus("L'historique sera activé avec le lecteur vidéo.");}
- else {if(!animes.length||v==="explore")loadAnime($("#searchInput").value.trim());else cards(animes);}
- refresh();const first=$("#catalog button");if(first)first.focus();
+function setBusy(v){busy=v;$("#searchBtn").disabled=v;$("#more").disabled=v;}
+function controls(){const show=current==="home"||current==="explore";$("#catalogTools").classList.toggle("hidden",!show);$("#filters").classList.toggle("hidden",current!=="explore");$("#more").classList.toggle("hidden",!show||!hasMore);}
+function updateFilters(){$("#sortBtn").textContent="Tri : "+sorts[sort][1];$("#formatBtn").textContent="Format : "+formats[format][1];$("#genreBtn").textContent="Genre : "+genres[genre][1];}
+async function loadCatalog(append){
+  if(append&&(!hasMore||busy))return;
+  const token=++sequence;const next=append?page+1:1;const isHome=current==="home";
+  const oldLength=append?list.length:0;
+  if(!append){list=[];hasMore=false;render([],"#catalog");}
+  setBusy(true);controls();status(append?"Chargement de la page suivante…":"Chargement du catalogue AniList…");
+  const search=isHome?"":query;
+  try{
+    const d=await api(CATALOG,{page:next,search:search||null,sort:[search&&sort===0?"SEARCH_MATCH":isHome?"TRENDING_DESC":sorts[sort][0]],format:isHome?null:formats[format][0],genre:isHome?null:genres[genre][0]});
+    if(token!==sequence)return;
+    const got=d.Page.media||[];
+    const seen=new Set(list.map(a=>a.id));got.forEach(a=>{if(!seen.has(a.id)){list.push(a);seen.add(a.id);}});
+    page=next;hasMore=!!(d.Page.pageInfo&&d.Page.pageInfo.hasNextPage);
+    render(list,"#catalog");status(list.length+" anime"+(list.length===1?"":"s")+(search?" · « "+search+" »":"")+" · AniList");
+    if(append){const nextCard=$("#catalog").children[oldLength];if(nextCard)focus(nextCard);}
+  }catch(e){if(token!==sequence)return;status("Impossible de charger : "+e.message+" — réessaie.");}
+  finally{if(token===sequence){setBusy(false);controls();}}
 }
-$("#nav").onclick=e=>{const b=e.target.closest("[data-view]");if(b)view(b.dataset.view)};
-$("#exploreBtn").onclick=()=>view("explore");$("#heroList").onclick=()=>view("collection");$("#back").onclick=close;
-$("#searchBtn").onclick=runSearch;
-$("#searchInput").addEventListener("keydown",e=>{if(e.key==="Enter"){e.stopPropagation();runSearch()}});
-$("#searchInput").addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{if($("#searchInput").value.trim().length>=3)runSearch();else if(!$("#searchInput").value.trim())loadAnime()},650)});
-$("#favorite").onclick=()=>{if(!chosen)return;let f=favs();f=f.includes(chosen.id)?f.filter(x=>x!==chosen.id):f.concat(chosen.id);localStorage.setItem("yoru-favs",JSON.stringify(f));updateFav();toast("Collection mise à jour");if(current==="collection")view("collection")};
-$("#play").onclick=()=>toast("Aucune source vidéo autorisée n'est encore configurée.");
+function view(v){current=v;query=v==="home"?"":query;$("#searchInput").value=query;$("#hero").classList.toggle("hidden",v!=="home");$("#continue").classList.toggle("hidden",v!=="home");
+  document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.view===v));
+  $("#sectionTitle").textContent={home:"À découvrir",explore:"Explorer",collection:"Ma collection",history:"Historique"}[v];
+  hasMore=false;controls();updateFilters();if(v==="collection"||v==="history"){setBusy(false);loadLocal();}else loadCatalog(false);
+  if(v==="home")refreshRecent();$("#main").scrollTop=0;
+}
+function search(){query=$("#searchInput").value.trim();if(current!=="explore"){view("explore");}else loadCatalog(false);}
+function setProgress(delta){if(!selected)return;const p=progress();const max=Number(selected.episodes)||9999;const n=Math.max(0,Math.min(max,(Number(p[selected.id])||0)+delta));p[selected.id]=n;if(write("yoru-progress-v2",p)){remember(selected);updateDetailControls();}}
+function updateDetailControls(){
+  const a=selected;if(!a)return;
+  const n=Number(progress()[a.id])||0;$("#progressText").textContent=n+(a.episodes?" / "+a.episodes:"")+" épisodes vus";
+  $("#minus").disabled=n<=0;$("#plus").disabled=!!a.episodes&&n>=a.episodes;
+  $("#favorite").textContent=ids().includes(a.id)?"✓ Dans ma collection":"♡ Ajouter à ma collection";
+}
+function showExternal(url){const safe=https(url);if(!safe)return;
+  try{
+    if(window.tizen&&tizen.application&&typeof tizen.ApplicationControl==="function"){
+      const control=new tizen.ApplicationControl("http://tizen.org/appcontrol/operation/view",safe);
+      tizen.application.launchAppControl(control,null,()=>{},()=>{try{window.open(safe,"_blank");}catch(e){toast("Lien non pris en charge par la télévision.");}});
+    }else window.open(safe,"_blank","noopener,noreferrer");
+  }catch(e){toast("Impossible d’ouvrir le lien sur cet appareil.");}
+}
+function links(a){
+  const sources=$("#sources");sources.textContent="";const seen=new Set();
+  const link=(label,url)=>{const safe=https(url);if(!safe||seen.has(safe))return;seen.add(safe);sources.appendChild(button(label+" ↗",()=>showExternal(safe)));};
+  (a.externalLinks||[]).forEach(x=>{if(x.type==="STREAMING")link(x.site,x.url);});
+  const eps=(a.streamingEpisodes||[]).filter(x=>https(x.url));eps.slice(0,40).forEach(x=>link((x.site||"Diffusion")+" · "+(x.title||"Épisode"),x.url));
+  if(!seen.size){const p=document.createElement("p");p.className="muted";p.textContent="Aucune diffusion légale répertoriée par AniList pour ce titre.";sources.appendChild(p);}
+  if(a.siteUrl)link("Fiche AniList",a.siteUrl);
+  const rels=$("#relations");rels.textContent="";
+  (a.relations&&a.relations.edges||[]).filter(e=>e.node&&e.node.type==="ANIME"&&!e.node.isAdult&&e.node.id!==a.id).sort((x,y)=>(x.node.seasonYear||9999)-(y.node.seasonYear||9999)).forEach(e=>{
+    const b=button((relationNames[e.relationType]||"Associé")+" · "+title(e.node),()=>openDetail(e.node,true));rels.appendChild(b);
+  });$("#relationsPanel").classList.toggle("hidden",!rels.children.length);
+}
+function displayDetail(a){selected=a;paint($("#detailArt"),a);$("#detailArt").textContent="";
+  $("#detailTitle").textContent=title(a);$("#detailMeta").textContent=[a.seasonYear,formatNames[a.format],statusNames[a.status],a.episodes?a.episodes+" épisodes":null,a.averageScore?"★ "+a.averageScore+"/100":null].filter(Boolean).join(" · ");
+  $("#detailDesc").textContent=clean(a.description)||"Aucun synopsis disponible.";
+  $("#detailGenres").textContent=(a.genres||[]).join(" · ");updateDetailControls();links(a);$("#detailCopy").scrollTop=0;
+}
+async function openDetail(a,nested){
+  if(!nested){origin=document.activeElement;stack=[];}else if(selected){stack.push(selected);}
+  const token=++detailSequence;const h=historyIds().filter(id=>id!==a.id);write("yoru-history-v2",[a.id].concat(h).slice(0,50));remember(a);
+  $("#detail").classList.remove("hidden");$("#shell").setAttribute("aria-hidden","true");displayDetail(a);focus($("#back"));$("#detailStatus").textContent="Chargement de la fiche complète…";
+  try{const d=await api(DETAIL,{id:a.id});if(token!==detailSequence)return;if(d.Media){selected=d.Media;remember(selected);displayDetail(selected);}$("#detailStatus").textContent="";}
+  catch(e){if(token===detailSequence)$("#detailStatus").textContent="Détails complémentaires indisponibles. Réouvre la fiche pour réessayer.";}
+}
+function close(){++detailSequence;if(stack.length){displayDetail(stack.pop());$("#detailStatus").textContent="";focus($("#back"));return;}
+  $("#detail").classList.add("hidden");$("#shell").removeAttribute("aria-hidden");selected=null;
+  const id=origin&&origin.dataset.animeId,container=origin&&origin.closest("#recent")?"#recent":"#catalog";
+  if(current==="collection"||current==="history")localRender();else render(list,"#catalog");if(current==="home")refreshRecent();
+  const replacement=id?$(container+" [data-anime-id='"+id+"']"):null;focus(replacement||(origin&&document.contains(origin)?origin:$("#nav .active")));origin=null;
+}
+function focus(el){if(!el)return;el.focus();if(el.scrollIntoView){try{el.scrollIntoView({block:"nearest",inline:"nearest"});}catch(e){el.scrollIntoView(false);}}}
+function move(key){
+  const modal=!$("#detail").classList.contains("hidden"),root=modal?$("#detail"):$("#shell");
+  const candidates=Array.from(root.querySelectorAll("button,input")).filter(el=>el.offsetParent!==null&&!el.disabled);
+  const active=document.activeElement;if(candidates.indexOf(active)<0){focus(candidates[0]);return;}
+  const a=active.getBoundingClientRect(),ax=(a.left+a.right)/2,ay=(a.top+a.bottom)/2,horizontal=key==="ArrowLeft"||key==="ArrowRight",sign=key==="ArrowLeft"||key==="ArrowUp"?-1:1;
+  let best=null,score=Infinity;candidates.forEach(el=>{if(el===active)return;const b=el.getBoundingClientRect(),dx=(b.left+b.right)/2-ax,dy=(b.top+b.bottom)/2-ay,primary=(horizontal?dx:dy)*sign,secondary=Math.abs(horizontal?dy:dx);
+    if(primary<=5)return;const overlaps=horizontal?b.bottom>a.top&&b.top<a.bottom:b.right>a.left&&b.left<a.right;
+    const rank=primary+secondary*(overlaps ? .35 : 2.8)+(overlaps?0:120);if(rank<score){best=el;score=rank;}
+  });focus(best);
+}
+$("#nav").onclick=e=>{const b=e.target.closest("[data-view]");if(b)view(b.dataset.view);};
+$("#exploreBtn").onclick=()=>{view("explore");focus($("#searchInput"));};$("#heroList").onclick=()=>{view("collection");focus($("#nav .active"));};
+$("#searchBtn").onclick=search;$("#more").onclick=()=>loadCatalog(true);
+$("#sortBtn").onclick=()=>{sort=(sort+1)%sorts.length;updateFilters();loadCatalog(false);};
+$("#formatBtn").onclick=()=>{format=(format+1)%formats.length;updateFilters();loadCatalog(false);};
+$("#genreBtn").onclick=()=>{genre=(genre+1)%genres.length;updateFilters();loadCatalog(false);};
+$("#back").onclick=close;$("#minus").onclick=()=>setProgress(-1);$("#plus").onclick=()=>setProgress(1);
+$("#favorite").onclick=()=>{if(!selected)return;const f=ids(),add=!f.includes(selected.id);if(write("yoru-favs",add?f.concat(selected.id):f.filter(x=>x!==selected.id))){remember(selected);updateDetailControls();toast(add?"Ajouté à ta collection":"Retiré de ta collection");}};
 document.addEventListener("keydown",e=>{
- const modal=!$("#detail").classList.contains("hidden");
- if(e.key==="Escape"||e.key==="Backspace"){if(modal){e.preventDefault();close()}return}
- if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Enter"].includes(e.key))return;
- if(document.activeElement===$("#searchInput")&&["ArrowLeft","ArrowRight"].includes(e.key))return;
- e.preventDefault();
- if(modal){if(e.key==="ArrowLeft")$("#back").focus();else if(e.key==="ArrowRight")$("#play").focus();else if(e.key==="Enter")document.activeElement.click();return}
- refresh();let i=focusables.indexOf(document.activeElement);
- if(e.key==="Enter"){document.activeElement.click();return}
- if(i<0){focusables[0]?.focus();return}
- let n=i;if(e.key==="ArrowRight")n=Math.min(i+1,focusables.length-1);if(e.key==="ArrowLeft")n=Math.max(0,i-1);
- if(e.key==="ArrowDown")n=Math.min(i+5,focusables.length-1);if(e.key==="ArrowUp")n=Math.max(0,i-5);
- focusables[n]?.focus();
+  const modal=!$("#detail").classList.contains("hidden"),active=document.activeElement,input=active&&active.tagName==="INPUT";
+  if(e.key==="Escape"||e.keyCode===10009||(e.key==="Backspace"&&!input)){if(modal){e.preventDefault();e.stopPropagation();close();}else if(current!=="home"&&!input){e.preventDefault();view("home");focus($("#nav .active"));}return;}
+  if(e.key==="Enter"||e.keyCode===13){if(input){e.preventDefault();search();focus($("#searchBtn").disabled?$("#sortBtn"):$("#searchBtn"));}else if(active&&active.tagName==="BUTTON"){e.preventDefault();active.click();}return;}
+  const key=e.key||({37:"ArrowLeft",38:"ArrowUp",39:"ArrowRight",40:"ArrowDown"}[e.keyCode]);if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(key))return;
+  if(input&&(key==="ArrowLeft"||key==="ArrowRight"))return;
+  e.preventDefault();move(key);
 });
-loadAnime();
+view("home");focus($("#nav .active"));
