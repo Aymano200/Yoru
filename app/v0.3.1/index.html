@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#09090f">
 <title>Yoru</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=0.5.0">
 </head>
 <body>
 <div class="shell" id="shell">
@@ -20,10 +20,11 @@
     <button class="nav" data-view="collection"><i>♡</i>Ma collection</button>
     <button class="nav" data-view="history"><i>◷</i>Historique</button>
   </nav>
+  <button class="nav" id="animeSamaHome"><i>▶</i>Anime-Sama</button>
   <div class="side-foot"><span></span> EXPÉRIENCE TV</div>
 </aside>
 <main class="main" id="main">
-  <header><div class="eyebrow">VOTRE UNIVERS ANIME</div><div class="top-right"><span class="tag">YORU · 0.4.0</span><span class="avatar">Y</span></div></header>
+  <header><div class="eyebrow">VOTRE UNIVERS ANIME</div><div class="top-right"><span class="tag">YORU · 0.5.0</span><span class="avatar">Y</span></div></header>
   <section class="hero" id="hero">
     <div class="hero-copy"><div class="eyebrow red">UNE AUTRE DIMENSION</div>
       <h1>TON PROCHAIN<br><em>MONDE</em> T'ATTEND.</h1>
@@ -39,12 +40,46 @@
 </div>
 <section class="detail hidden" id="detail" role="dialog" aria-modal="true">
   <button class="back" id="back">←　RETOUR</button>
-  <div class="detail-body"><div class="detail-art" id="detailArt">夜</div><div class="detail-copy" id="detailCopy"><div class="eyebrow red">FICHE ANIME</div><h2 id="detailTitle"></h2><div id="detailMeta" class="meta"></div><div id="detailGenres" class="meta"></div><p id="detailDesc"></p><div class="actions"><button class="secondary" id="favorite">♡　Ajouter à ma collection</button></div>
+  <div class="detail-body"><div class="detail-art" id="detailArt">夜</div><div class="detail-copy" id="detailCopy"><div class="eyebrow red">FICHE ANIME</div><h2 id="detailTitle"></h2><div id="detailMeta" class="meta"></div><div id="detailGenres" class="meta"></div><p id="detailDesc"></p><div class="actions"><button class="primary" id="watch">▶ Regarder sur Anime-Sama</button><button class="secondary" id="favorite">♡　Ajouter à ma collection</button></div>
       <div class="progress-panel"><h3>Ma progression</h3><div class="progress-controls"><button class="secondary" id="minus" aria-label="Retirer un épisode">−</button><div id="progressText" aria-live="polite"></div><button class="primary" id="plus" aria-label="Ajouter un épisode">+</button></div></div>
       <div id="detailStatus" class="catalog-status" aria-live="polite"></div>
       <div id="sourcesPanel" class="detail-section"><h3>Où regarder</h3><div id="sources" class="detail-links"></div></div>
       <div id="relationsPanel" class="detail-section"><h3>Saisons et titres associés</h3><div id="relations" class="detail-links"></div></div></div></div>
 </section>
+<section id="watchPanel" class="watch-panel hidden" role="dialog" aria-modal="true" aria-label="Anime-Sama">
+  <div class="watch-settings" id="watchSettings">
+    <button class="back" id="watchBack">← Retour à Yoru</button>
+    <h2 id="watchTitle">Anime-Sama</h2>
+    <p class="muted" id="watchStatus" aria-live="polite">Choisis une page à ouvrir.</p>
+    <label for="sourceDomain">Adresse du site (modifiable)</label>
+    <input type="url" id="sourceDomain" autocomplete="off" spellcheck="false">
+    <div id="watchAnime">
+      <label for="sourceSlug">Identifiant dans le catalogue Anime-Sama</label>
+      <input type="text" id="sourceSlug" autocomplete="off" spellcheck="false">
+      <div id="sourceAliases" class="detail-links"></div>
+      <div class="actions watch-choices">
+        <button class="secondary" id="seasonMinus">−</button><span id="seasonLabel">Saison 1</span><button class="secondary" id="seasonPlus">+</button>
+        <button class="secondary" id="languageBtn">VOSTFR</button>
+      </div>
+      <div class="actions watch-choices">
+        <button class="primary" id="openAnime">Ouvrir la fiche</button>
+        <button class="secondary" id="openSeason">Ouvrir la saison</button>
+      </div>
+    </div>
+    <button class="secondary" id="openCatalog">Ouvrir le catalogue Anime-Sama</button>
+    <p class="muted">Les épisodes et les lecteurs sont gérés par le site. Si une adresse estimée est incorrecte, ouvre le catalogue ou modifie l’identifiant.</p>
+  </div>
+  <div class="watch-web hidden" id="watchWeb">
+    <div class="watch-bar">
+      <button class="secondary" id="webBack">← Options</button>
+      <button class="secondary" id="webFocus">Accéder à la page</button>
+      <button class="primary" id="webExternal">Ouvrir dans le navigateur</button>
+      <button class="secondary" id="webClose">Retour à Yoru</button>
+    </div>
+    <iframe id="sourceFrame" tabindex="0" title="Page Anime-Sama" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" allow="fullscreen; autoplay; encrypted-media" allowfullscreen></iframe>
+    <p class="watch-note">Page vide ou lecture bloquée ? Utilise « Ouvrir dans le navigateur ». Les lecteurs externes restent sous le contrôle du site.</p>
+  </div>
+</section>
 <div class="toast" id="toast"></div>
-<script src="app.js"></script>
+<script src="app.js?v=0.5.0"></script>
 </body></html>
