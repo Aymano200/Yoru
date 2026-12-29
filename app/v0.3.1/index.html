@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#09090f">
+<title>Yoru</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="shell">
+<aside class="sidebar">
+  <div class="brand"><span class="mark">夜</span><span>YORU</span></div>
+  <nav id="nav">
+    <button class="nav active" data-view="home"><i>⌂</i>Accueil</button>
+    <button class="nav" data-view="explore"><i>⌕</i>Explorer</button>
+    <button class="nav" data-view="collection"><i>♡</i>Ma collection</button>
+    <button class="nav" data-view="history"><i>◷</i>Historique</button>
+  </nav>
+  <div class="side-foot"><span></span> EXPÉRIENCE TV</div>
+</aside>
+<main class="main">
+  <header><div class="eyebrow">VOTRE UNIVERS ANIME</div><div class="top-right"><span class="tag">APERÇU · 0.3.1</span><span class="avatar">Y</span></div></header>
+  <section class="hero" id="hero">
+    <div class="hero-copy"><div class="eyebrow red">UNE AUTRE DIMENSION</div>
+      <h1>TON PROCHAIN<br><em>MONDE</em> T'ATTEND.</h1>
+      <p>Retrouve tes univers préférés dans une expérience pensée pour le grand écran.</p>
+      <div class="actions"><button class="primary" id="exploreBtn">Explorer le catalogue　→</button><button class="secondary" id="heroList">♡　Ma collection</button></div>
+    </div>
+    <div class="art"><div class="sun"></div><div class="kanji">夜</div><div class="art-label">DÉCOUVRE<br>L'INFINI</div></div>
+  </section>
+  <section class="section"><div class="section-head"><div><div class="eyebrow">SÉLECTION YORU</div><h2 id="sectionTitle">À découvrir</h2></div><div class="hint">FLÈCHES POUR NAVIGUER · OK POUR CHOISIR</div></div><div class="catalog-tools"><input id="searchInput" type="search" placeholder="Rechercher un anime..." autocomplete="off"><button class="secondary" id="searchBtn">Rechercher</button></div><div class="catalog-status" id="catalogStatus" aria-live="polite">Chargement du catalogue...</div><div class="grid" id="catalog"></div></section>
+  <section class="section continue" id="continue"><div class="section-head"><div><div class="eyebrow">REPRENDRE LE FIL</div><h2>Continuer à regarder</h2></div></div><div class="empty"><span>▶</span><div><b>Votre historique apparaîtra ici</b><small>La progression sera sauvegardée sur cet appareil.</small></div></div></section>
+  <footer>YORU <span>•</span> UNE EXPÉRIENCE ANIME POUR LE GRAND ÉCRAN</footer>
+</main>
+</div>
+<section class="detail hidden" id="detail" role="dialog" aria-modal="true">
+  <button class="back" id="back">←　RETOUR</button>
+  <div class="detail-body"><div class="detail-art" id="detailArt">夜</div><div class="detail-copy"><div class="eyebrow red">FICHE ANIME</div><h2 id="detailTitle"></h2><div id="detailMeta" class="meta"></div><p id="detailDesc"></p><div class="actions"><button class="primary" id="play">Voir les options</button><button class="secondary" id="favorite">♡　Ajouter à ma collection</button></div><small class="notice">La lecture sera disponible lorsqu'une source vidéo autorisée et compatible sera configurée.</small></div></div>
+</section>
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body></html>
