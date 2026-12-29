@@ -1,29 +1,18 @@
-# Yoru — 0.5.0
+# Yoru 0.6.0 · Samsung TV
+Module GitHub Aymano200/Yoru. Fermer entièrement TizenBrew Plus puis le relancer pour charger le nouveau service. Le chemin app/v0.3.1/index.html reste stable. Le numéro affiché dans le bandeau fait foi.
 
-Interface anime immersive pour téléviseurs Samsung via TizenBrew et TizenBrew Plus.
+## Utilisation
+Sélectionner Rechercher avec OK pour ouvrir le clavier. Les résultats changent après 300 ms de pause. Bas ou OK quitte la saisie. Une fiche permet de déplier le synopsis après 300 caractères, choisir la saison et la langue publiées et ouvrir un épisode. Retour remonte d’un écran. Les commandes du lecteur donnent accès à la pause, au saut de dix secondes, au lecteur suivant et à l’épisode suivant. La reprise est locale. Les anciens favoris et compteurs AniList sont récupérés progressivement quand un titre est reconnu. Les anciens filtres de découverte AniList ne sont plus proposés.
 
-## Fonctionnalités
+## Fonctionnement et limites
+Le service Node de TizenBrew écoute seulement sur 127.0.0.1:17864. Il accepte les requêtes de l’application locale sur le port 8081 vers une liste fixe de chemins HTTPS sur anime-sama.tv. L’adresse du domaine est fixe dans cette version. Les titres et saisons viennent des pages du site. Les valeurs eps, epsMeta et epsJeton sont lues comme données, sans exécuter les scripts distants. Le lien est demandé à la sélection. Les numéros affichés correspondent aux positions dans les listes et peuvent différer pour les hors-série et les arcs. AniList enrichit les fiches avec titre, affiche et synopsis lorsque la correspondance est trouvée. Les données peuvent manquer si le site change, refuse les requêtes ou si AniList limite son API.
 
-- Catalogue AniList : tendances, recherche, pages suivantes, filtres par genre et format, tri.
-- Fiches détaillées, synopsis fournis par AniList, saisons/titres associés et liens de diffusion légale répertoriés par AniList.
-- Accès Anime-Sama depuis la barre latérale ou une fiche : identifiant modifiable, saison, VF/VOSTFR, affichage de la page et ouverture hors cadre en cas de blocage.
-- Collection, fiches récemment consultées et compteur d'épisodes vus : stockage local sans compte. Les anciens identifiants de favoris sont conservés et leurs fiches sont récupérées lorsqu'elles manquent.
-- Navigation à la télécommande : flèches, OK, Retour/Échap ; navigation spatiale selon la position réelle des boutons.
-- Aucun tracker ou publicité ajouté par Yoru.
-
-## Installation
-
-Ajouter `Aymano200/Yoru` comme module GitHub dans TizenBrew Plus. Le point d'entrée déclaré reste intentionnellement `app/v0.3.1/index.html` pour pouvoir actualiser le module sans réinstallation. Les fichiers sous `app/` hors de ce dossier sont l'ancien prototype, non utilisé.
-
-## Limites
-
-Le catalogue dépend d'AniList. Certaines descriptions sont en anglais, certains titres n'ont pas de nombre d'épisodes connu, et les relations AniList ne constituent pas toujours un ordre de visionnage complet. Yoru intègre une vue web de la page Anime-Sama, sans extraire ni héberger de vidéos. Le domaine par défaut est configurable. Les identifiants sont estimés à partir des titres AniList : ils peuvent ne pas correspondre au catalogue et la saison proposée peut ne pas exister. Le domaine, les pages et les lecteurs externes peuvent changer ou refuser l’intégration en iframe. Dans ce cas, utilise « Ouvrir dans le navigateur » puis les commandes du site. Yoru ne garantit pas la disponibilité ou les droits de diffusion des contenus. Les liens de diffusion répertoriés peuvent nécessiter un abonnement, être indisponibles dans la région ou ne pas fonctionner sur Tizen. Le compteur d'épisodes est manuel ; l'historique correspond aux fiches consultées et non à des vidéos lues.
+Le lecteur HTML5 utilise les capacités vidéo du navigateur Tizen. Compatibilité des codecs et de HLS selon le téléviseur. Pas de récupération du flux interne d’un lecteur tiers. Les pages externes utilisent le navigateur et ne permettent pas la reprise dans Yoru. Ne lire que des contenus auxquels on est autorisé à accéder.
 
 ## Tests
+Avec Node, node-fetch 2, Playwright, Chromium et FFmpeg disponibles, lancer depuis la racine du dépôt
 
-```sh
-node --check app/v0.3.1/app.js
-node --test tests/yoru.test.cjs
-```
+    node --test tests/*.cjs
+    node smoke.cjs
 
-Tests avec API et DOM simulés, pas de test physique sur TV. Après mise à jour, vérifier le chargement, la pagination, les flèches/Retour dans une fiche, les favoris, le compteur et les liens externes et la navigation Anime-Sama sur la télévision. La lecture vidéo réelle et la compatibilité des lecteurs tiers avec Tizen n’ont pas été vérifiées.
+La variable CHROMIUM permet de préciser un exécutable. Les services distants sont simulés. Le test vidéo utilise un clip WebM généré localement. Une validation sur téléviseur et sur le site réel reste nécessaire.
