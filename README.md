@@ -1,4 +1,4 @@
-# Yoru 0.6.0 · Samsung TV
+# Yoru 0.6.1 · Samsung TV
 Module GitHub Aymano200/Yoru. Fermer entièrement TizenBrew Plus puis le relancer pour charger le nouveau service. Le chemin app/v0.3.1/index.html reste stable. Le numéro affiché dans le bandeau fait foi.
 
 ## Utilisation
@@ -10,7 +10,7 @@ Le service Node de TizenBrew écoute seulement sur 127.0.0.1:17864. Il accepte l
 Le lecteur HTML5 utilise les capacités vidéo du navigateur Tizen. Compatibilité des codecs et de HLS selon le téléviseur. Pas de récupération du flux interne d’un lecteur tiers. Les pages externes utilisent le navigateur et ne permettent pas la reprise dans Yoru. Ne lire que des contenus auxquels on est autorisé à accéder.
 
 ## Tests
-Avec Node, node-fetch 2, Playwright, Chromium et FFmpeg disponibles, lancer depuis la racine du dépôt
+Avec Node, Playwright, Chromium et FFmpeg disponibles, lancer depuis la racine du dépôt
 
     node --test tests/*.cjs
     node smoke.cjs
