@@ -1,7 +1,7 @@
 // Service TizenBrew. Only fixed Anime-Sama endpoints, no arbitrary proxy.
 (function(){
   'use strict';
-  var http=require('http'), fetch=require('node-fetch'), parse=require('querystring').parse;
+  var http=require('http'), https=require('https'), parse=require('querystring').parse;
   var origin='http://127.0.0.1:8081', site='https://anime-sama.tv';
   var pathPattern=/^\/catalogue\/[a-z0-9][a-z0-9._-]*\/(?:[a-z0-9][a-z0-9_-]*\/(?:vf|vostfr|va|vj|vkr|vqc)\/)?$/i;
   function endpoint(q){
@@ -20,10 +20,43 @@
     if(!path)return send(400,'Invalid query');
     var headers={Accept:q.op==='link'?'application/json':'text/html','Accept-Language':'fr-CA,fr;q=0.9'};
     if(q.op==='link')headers.Referer=site+q.path;
-    fetch(site+path,{headers:headers,redirect:'error',timeout:12000,size:5000000}).then(function(r){
-      if(!r.ok)return send(r.status,'Anime-Sama HTTP '+r.status);
-      return r.text().then(function(body){send(200,body);});
-    }).catch(function(){send(502,'Anime-Sama indisponible');});
+    headers['Accept-Encoding']='identity';
+    var done=false, upstream, timer;
+    function finish(status,body){
+      if(done)return;
+      done=true;
+      clearTimeout(timer);
+      send(status,body);
+    }
+    function failed(){finish(502,'Anime-Sama indisponible');}
+    try{
+      timer=setTimeout(function(){
+        finish(504,'Délai Anime-Sama dépassé');
+        if(upstream)upstream.abort();
+      },12000);
+      upstream=https.get({hostname:'anime-sama.tv',path:path,headers:headers},function(r){
+        r.on('error',failed);
+        r.on('aborted',failed);
+        if(r.statusCode!==200){
+          finish(r.statusCode>=400?r.statusCode:502,'Anime-Sama HTTP '+r.statusCode);
+          r.resume();
+          return;
+        }
+        var chunks=[],size=0;
+        r.on('data',function(chunk){
+          if(done)return;
+          size+=chunk.length;
+          if(size>5000000){
+            finish(502,'Réponse trop volumineuse');
+            r.destroy();
+            return;
+          }
+          chunks.push(chunk);
+        });
+        r.on('end',function(){if(!done)finish(200,Buffer.concat(chunks).toString('utf8'));});
+      });
+      upstream.on('error',failed);
+    }catch(e){failed();}
   }
   module.exports={handler:handler,endpoint:endpoint};
   if(!module.filename||require.main===module){
