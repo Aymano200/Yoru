@@ -1,10 +1,10 @@
 {
   "name": "yoru-tizen",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Yoru — interface anime immersive pour Samsung TizenBrew",
   "packageType": "app",
   "appName": "Yoru",
-  "appPath": "app/index.html",
+  "appPath": "app/v0.3.1/index.html",
   "keys": [
     "MediaPlayPause",
     "MediaStop",
