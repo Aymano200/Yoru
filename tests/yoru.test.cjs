@@ -25,15 +25,45 @@ test('HTML IDs are unique and cover JS bindings',()=>{
  const html=fs.readFileSync(dir+'index.html','utf8'),ids=[...html.matchAll(/id="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);
  for(const m of fs.readFileSync(dir+'app.js','utf8').matchAll(/\$\('([^']+)'\)/g))assert.ok(ids.includes(m[1]),m[1]);
 });
-test('TizenBrew service starts on loopback in the launcher VM and serves the catalogue',async()=>{
- let handler,listen,url;
- const sandbox={module:{exports:{}},require:name=>{
+const {EventEmitter}=require('node:events');
+function launcher(response){
+ let handler,listen,options;
+ const sandbox={module:{exports:{}},Buffer,setTimeout,clearTimeout,require:name=>{
    if(name==='http')return {createServer:fn=>{handler=fn;return {on:()=>{},listen:(...args)=>listen=args};}};
-   if(name==='node-fetch')return async u=>{url=u;return {ok:true,text:async()=>'<html>catalogue</html>'};};
-   return require(name);
+   if(name==='https')return {get:(opts,cb)=>{
+     options=opts;
+     const req=new EventEmitter();
+     process.nextTick(()=>response(cb,req));
+     return req;
+   }};
+   if(name==='querystring')return require(name);
+   throw Error('Cannot find module '+name);
  }};
  vm.runInNewContext(fs.readFileSync(dir+'service.js','utf8'),sandbox);
  assert.deepEqual(listen,[17864,'127.0.0.1']);
- const body=await new Promise(resolve=>handler({headers:{host:'127.0.0.1:17864',origin:'http://127.0.0.1:8081'},method:'GET',url:'/?op=list&page=1&search=alpha'},{writeHead:()=>{},end:resolve}));
- assert.equal(body,'<html>catalogue</html>');assert.match(url,/^https:\/\/anime-sama\.tv\/catalogue\/.*search=alpha/);
+ return new Promise(resolve=>{
+   let status;
+   handler({headers:{host:'127.0.0.1:17864',origin:'http://127.0.0.1:8081'},method:'GET',url:'/?op=list&page=1&search=alpha'},
+     {writeHead:s=>{assert.equal(status,undefined);status=s;},end:body=>resolve({status,body,options})});
+ });
+}
+test('TizenBrew VM without npm packages handles split UTF-8',async()=>{
+ const result=await launcher(cb=>{
+   const r=Object.assign(new EventEmitter(),{statusCode:200});cb(r);
+   const buf=Buffer.from('Épisode');r.emit('data',buf.subarray(0,1));r.emit('data',buf.subarray(1));r.emit('end');
+ });
+ assert.equal(result.body,'Épisode');assert.equal(result.status,200);
+ assert.equal(result.options.hostname,'anime-sama.tv');assert.match(result.options.path,/search=alpha/);
+});
+test('network error, refusal, redirect and oversized body',async()=>{
+ assert.equal((await launcher((cb,req)=>req.emit('error',Error('network')))).status,502);
+ for(const code of [403,302,429]){
+   const result=await launcher(cb=>cb(Object.assign(new EventEmitter(),{statusCode:code,resume(){}})));
+   assert.equal(result.status,code===302?502:code);
+ }
+ const large=await launcher(cb=>{
+   const r=Object.assign(new EventEmitter(),{statusCode:200,destroy(){this.emit('aborted');}});cb(r);
+   r.emit('data',Buffer.alloc(5000001));r.emit('end');
+ });
+ assert.equal(large.status,502);
 });
