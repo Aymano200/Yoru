@@ -13,24 +13,46 @@ async function request(q){
     try{r=await fetch(url);break;}catch(e){await new Promise(done=>setTimeout(done,400*(i+1)));}
   }
   if(!r)throw Error('Service Yoru inaccessible. Ferme complètement TizenBrew Plus puis relance-le.');
-  if(!r.ok)throw Error('Anime-Sama indisponible (HTTP '+r.status+').');
+  if(!r.ok){const e=Error((q.op==='meta'?'AniList':'Anime-Sama')+' indisponible (HTTP '+r.status+').');e.status=r.status;throw e;}
   return r.text();
+}
+let serviceChecked=false;
+async function ensureService(){
+  if(serviceChecked)return;
+  try{
+    const status=JSON.parse(await request({op:'health'}));
+    if(status.version!=='0.6.2')throw Error('version');
+    serviceChecked=true;
+  }catch(e){
+    throw Error(e.status===400||e.message==='version'?'Ancien service Yoru encore actif. Ferme complètement TizenBrew Plus puis relance-le.':e.message);
+  }
 }
 function parseList(html){
   const doc=new DOMParser().parseFromString(html,'text/html'),items=[],seen=new Set();
-  doc.querySelectorAll('a[href]').forEach(a=>{
+  const root=doc.querySelector('#list_catalog');
+  const cards=(root||doc).querySelectorAll(root?'a.as-carte-lien[href]':'a[href]');
+  cards.forEach(a=>{
     let u;try{u=new URL(a.getAttribute('href'),SITE+'/catalogue/');}catch(e){return;}
+    if(u.origin!==SITE)return;
     const m=u.pathname.match(/^\/catalogue\/([a-z0-9][\w.-]*)\/?$/i);
     if(!m||seen.has(m[1]))return;
-    const heading=a.querySelector('h2,h3,h4,.title'),img=a.querySelector('img');
+    const heading=a.querySelector('.as-carte-titre,h2,h3,h4,.title');
+    const img=a.querySelector('.as-carte-image img')||a.querySelector('img');
     if(!heading&&!img)return;
     const name=((heading&&heading.textContent)||(img&&img.alt)||'').trim();
-    const tags=a.textContent.replace(name,'');
-    if(!name||(/scans?|webcomic|manga/i.test(tags)&&!/anime|film/i.test(tags)))return;
-    seen.add(m[1]);items.push({slug:m[1],name});
+    const tags=Array.from(a.querySelectorAll('.as-badge')).map(b=>b.textContent.trim().toLowerCase());
+    const anime=tags.length?tags.includes('anime'):/\banime\b/i.test(a.textContent.replace(name,''));
+    const film=tags.length?tags.includes('film'):/\bfilm\b/i.test(a.textContent.replace(name,''));
+    if(!name||(!anime&&!film))return;
+    let poster=null;try{poster=img&&safe(new URL(img.getAttribute('data-src')||img.getAttribute('src')||'',SITE).href);}catch(e){}
+    if(poster===SITE+'/')poster=null;
+    seen.add(m[1]);items.push({slug:m[1],name,poster,kind:film?'film':'anime'});
   });
-  if(!items.length&&!/aucun (?:résultat|anime|titre|contenu)|0 résultat|pas de résultat/i.test(doc.body.textContent))throw Error('Catalogue illisible. Réessaie ou ouvre Anime-Sama.');
-  return items;
+  const nav=doc.querySelector('[aria-label="Pages du catalogue"]');
+  let more=false;
+  if(nav)more=Array.from(nav.querySelectorAll('a[href]')).some(a=>/suivant/i.test(a.textContent||a.getAttribute('aria-label')||'')||a.getAttribute('rel')==='next');
+  if(!root&&!items.length&&!/aucun (?:résultat|anime|titre|contenu)|0 résultat|pas de résultat/i.test(doc.body.textContent))throw Error('Catalogue illisible. Réessaie ou ouvre Anime-Sama.');
+  return {items,more};
 }
 function parseShow(html,slug){
   const text=html.replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g,'');
@@ -70,25 +92,66 @@ function parseSeason(html){
   const langs=variable('languesDispo',[]);
   return {episodes,token,langs:Array.isArray(langs)?langs.filter(x=>/^(vostfr|vf|va|vj|vkr|vqc)$/.test(x)):[]};
 }
-const fields='id title{english romaji} coverImage{large extraLarge} description(asHtml:false) seasonYear episodes genres';
 function normalize(v){return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');}
-async function enrich(items,refresh){
-  const todo=items.filter(x=>refresh||!x.meta);
-  for(let i=0;i<todo.length;i+=8){
-    const part=todo.slice(i,i+8),vars={};
-    const query='query('+part.map((a,j)=>'$v'+j+':'+(a.id?'Int':'String')).join(',')+'){'+part.map((a,j)=>{
-      vars['v'+j]=a.id||a.name;
-      return 'm'+j+':Media(type:ANIME,isAdult:false,'+(a.id?'id':'search')+':$v'+j+'){'+fields+'}';
-    }).join(' ')+'}';
-    try{
-      const r=await fetch('https://graphql.anilist.co',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query,variables:vars})});
-      if(!r.ok)return;
-      const data=(await r.json()).data||{};
-      part.forEach((a,j)=>{
-        const m=data['m'+j];if(!m||!m.title)return;
-        if(!a.id&&![m.title.english,m.title.romaji].some(t=>normalize(t)&&[normalize(a.name),normalize(a.slug)].includes(normalize(t))))return;
-        a.meta=m;refreshCard(a);
-      });
-    }catch(e){return;}
-  }
+function matchMetadata(a,media){
+  const candidates=(media||[]).filter(m=>m&&m.title);
+  if(a.id)return candidates.find(m=>m.id===a.id)||null;
+  const names=[normalize(a.name),normalize(a.slug)].filter(Boolean);
+  const matched=candidates.filter(m=>[m.title.english,m.title.romaji,m.title.native].concat(m.synonyms||[]).some(t=>names.includes(normalize(t))));
+  const preferred=matched.filter(m=>a.kind==='film'?m.format==='MOVIE':m.format&&m.format!=='MOVIE');
+  const choices=preferred.length?preferred:matched;
+  return choices.length===1?choices[0]:null;
+}
+const META_CACHE='yoru-meta-v3', META_TTL=7*86400000;
+function cacheLookup(a){
+  const cache=read(META_CACHE,{});
+  const item=cache[a.slug];
+  if(item&&item.meta&&(!a.id||item.meta.id===a.id)&&Date.now()-item.time<META_TTL){a.meta=item.meta;return true;}
+  return false;
+}
+function cacheMetadata(a){
+  const cache=read(META_CACHE,{});
+  cache[a.slug]={time:Date.now(),meta:a.meta};
+  const ordered=Object.keys(cache).sort((x,y)=>cache[y].time-cache[x].time);
+  ordered.slice(200).forEach(k=>delete cache[k]);
+  try{localStorage.setItem(META_CACHE,JSON.stringify(cache));}catch(e){}
+}
+let metadataQueue=[],metadataRunning=false,metadataNext=0;
+function delay(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
+function enrich(items,refresh){
+  items.forEach(a=>{
+    if(!refresh&&(a.meta||cacheLookup(a))){refreshCard(a);return;}
+    metadataQueue=metadataQueue.filter(x=>x!==a);
+    if(refresh)metadataQueue.unshift(a);else metadataQueue.push(a);
+  });
+  runMetadata();
+}
+async function runMetadata(){
+  if(metadataRunning)return;
+  metadataRunning=true;
+  try{
+    while(metadataQueue.length){
+      const wait=metadataNext-Date.now();if(wait>0)await delay(wait);
+      const a=metadataQueue.shift();
+      if(!a||!a.el||!a.el.isConnected){if(typeof selected==='undefined'||a!==selected)continue;}
+      if(a.meta&&(!a.id||a.meta.id===a.id))continue;
+      const q={op:'meta',name:a.name};if(a.id)q.id=a.id;
+      metadataNext=Date.now()+2300;
+      try{
+        const reply=JSON.parse(await request(q));
+        const media=reply.data&&reply.data.Page&&reply.data.Page.media;
+        const m=matchMetadata(a,media);
+        if(m){a.meta=m;cacheMetadata(a);refreshCard(a);}
+      }catch(e){
+        if(e.status===429){
+          metadataQueue.push(a);
+          metadataNext=Date.now()+65000;
+        }
+      }
+    }
+  }finally{metadataRunning=false;}
+}
+function externalPlayer(url){
+  const u=new URL(url);
+  return /(^|\.)ansembed\.net$/i.test(u.hostname)||/\/(?:embed(?:-|\/|$)|player(?:\/|$))|\.html?(?:[?#]|$)/i.test(u.pathname);
 }
