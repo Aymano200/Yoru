@@ -28,3 +28,8 @@ article{flex:1;min-width:0}article h1{margin:.45vw 0}
 #controls{position:absolute;bottom:0;width:100%;background:linear-gradient(transparent,#080710ee 28%);padding:7vh 3vw 4vh}
 progress{width:100%;height:.65vw;accent-color:#c965fe}
 #controls button{font-size:1.24vw}#error{color:#ffd6ad}
+
+#avSurface{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#player.native{background:transparent}
+#controls{z-index:3}
+#controls .row button:disabled{opacity:.4}
