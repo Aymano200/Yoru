@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Cache-Control" content="no-store"><title>Yoru</title><link rel="stylesheet" href="style.css?v=0.6.2"></head>
+<meta http-equiv="Cache-Control" content="no-store"><title>Yoru</title><link rel="stylesheet" href="style.css?v=0.7.0"></head>
 <body>
 <main id="home">
-<header><strong><b>夜</b> YORU</strong><button id="catalog">Catalogue</button><button id="collection">Ma collection</button><button id="history">Historique</button><button id="site">Anime-Sama ↗</button><small>0.6.2</small></header>
+<header><strong><b>夜</b> YORU</strong><button id="catalog">Catalogue</button><button id="collection">Ma collection</button><button id="history">Historique</button><button id="site">Anime-Sama ↗</button><button id="nativeTest">Test AVPlay</button><small>0.7.0</small></header>
 <div class="search"><button id="search">⌕　Rechercher un anime</button><input hidden id="input" type="search" maxlength="100" placeholder="Titre de l’anime" autocomplete="off"><button id="clear" hidden>Effacer</button></div>
 <h1 id="heading">Catalogue</h1><p role="status" id="status"></p>
 <div class="grid" id="cards"></div><button hidden id="more">Afficher la suite</button><button hidden id="retry">Réessayer</button>
@@ -19,7 +19,7 @@
 <h2>Saisons et langues</h2><div class="row" id="seasons"></div><div class="row" id="langs"></div>
 <p role="status" id="info"></p><div class="row" id="hosts"></div><div class="episodes" id="episodes"></div>
 </main>
-<main hidden id="player"><object hidden id="avSurface" type="application/avplayer"></object><video id="video" playsinline preload="metadata"></video>
+<main hidden id="player"><object hidden id="avSurface" type="application/avplayer"></object>
 <div id="controls"><h2 id="now"></h2><p id="error" role="status"></p><progress id="bar" max="1" value="0"></progress><p id="time"></p>
 <div class="row"><button id="exit">← Épisodes</button><button id="rewind">−10 s</button><button class="primary" id="toggle">Lecture</button><button id="forward">+10 s</button><button id="next">Suivant</button><button id="other">Changer de lecteur</button><button hidden id="retryPlayback">Réessayer</button><button id="browser">Saison sur Anime-Sama ↗</button></div></div></main>
-<script src="source.js?v=0.6.2"></script><script src="app.js?v=0.6.2"></script></body></html>
+<script src="source.js?v=0.7.0"></script><script src="native.js?v=0.7.0"></script><script src="app.js?v=0.7.0"></script></body></html>
