@@ -21,7 +21,7 @@ async function ensureService(){
   if(serviceChecked)return;
   try{
     const status=JSON.parse(await request({op:'health'}));
-    if(status.version!=='0.6.2')throw Error('version');
+    if(status.version!=='0.7.0')throw Error('version');
     serviceChecked=true;
   }catch(e){
     throw Error(e.status===400||e.message==='version'?'Ancien service Yoru encore actif. Ferme complètement TizenBrew Plus puis relance-le.':e.message);
