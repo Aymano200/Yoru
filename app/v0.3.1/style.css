@@ -24,7 +24,7 @@ p{margin:.7vw 0;font-size:1.42vw;white-space:pre-line}
 article{flex:1;min-width:0}article h1{margin:.45vw 0}
 #desc{overflow-wrap:anywhere}#count{padding:0 .8vw}
 .episodes{grid-template-columns:repeat(6,minmax(0,1fr));grid-gap:.4vw}
-#player,video{position:fixed;top:0;left:0;width:100%;height:100%;background:black;padding:0}
+#player{position:fixed;top:0;left:0;width:100%;height:100%;background:black;padding:0}
 #controls{position:absolute;bottom:0;width:100%;background:linear-gradient(transparent,#080710ee 28%);padding:7vh 3vw 4vh}
 progress{width:100%;height:.65vw;accent-color:#c965fe}
 #controls button{font-size:1.24vw}#error{color:#ffd6ad}
