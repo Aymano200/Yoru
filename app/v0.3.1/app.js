@@ -1,6 +1,6 @@
 'use strict';
 let view='home', tab='catalog', rows=[], page=0, sequence=0, detailId=0, seasonId=0, playback=0, selected, season, show, batch, origin, episode=0, host=0,  searchTimer, hideTimer, expanded=false, hasNext=false, retryAppend=false;
-const video=$('video');
+
 const label=a=>a.meta&&(a.meta.title.english||a.meta.title.romaji)||a.name;
 const art=a=>a.meta&&a.meta.coverImage&&safe(a.meta.coverImage.extraLarge||a.meta.coverImage.large);
 const path=a=>'/catalogue/'+a.slug+'/';
@@ -11,7 +11,7 @@ function btn(parent,text,fn,active){
   if(active!==undefined)el.setAttribute('aria-pressed',String(active));
   $(parent).appendChild(el);return el;
 }
-function external(url){if(!safe(url))return;try{
+function external(url){if(!safe(url))return;if(window.parent!==window){window.parent.postMessage({protocol:'yoru-avplay-v1',type:'external',url},'*');return;}try{
   if(window.tizen&&tizen.application&&tizen.ApplicationControl){
     const ctrl=new tizen.ApplicationControl('http://tizen.org/appcontrol/operation/view',url);
     tizen.application.launchAppControl(ctrl,null,()=>{},()=>location.assign(url));return;
@@ -164,19 +164,17 @@ async function selectSeason(s,manual){
     }
   }catch(e){if(id===seasonId){$('info').textContent=e.message;btn('hosts','Ouvrir la saison ↗',()=>external(SITE+s.path));btn('hosts','Réessayer',()=>selectSeason(s,true));}}
 }
-let engine=null, av=null, nativeTime=0, nativeDuration=0, nativePaused=true, loadTimer, attemptSerial=0, activeAttempt=null, lastTime=0;
-function positionKey(){return 'resume-'+season.path+episode;}
-function position(){return engine==='native'?nativeTime:engine==='html5'?video.currentTime:0;}
-function duration(){return engine==='native'?nativeDuration:engine==='html5'?video.duration:0;}
-function paused(){return engine==='native'?nativePaused:engine==='html5'?video.paused:true;}
+let diagnostic=false, engine=null, av=null, nativeTime=0, nativeDuration=0, nativePaused=true, loadTimer, attemptSerial=0, activeAttempt=null, lastTime=0;
+function positionKey(){return 'resume-'+(season?season.path:'test')+episode;}
+function position(){return engine==='native'?nativeTime:0;}
+function duration(){return engine==='native'?nativeDuration:0;}
+function paused(){return engine==='native'?nativePaused:true;}
 function remember(){
   const t=position();
-  if(view==='player'&&season&&t>3&&!(duration()>0&&t>=duration()-1))save(positionKey(),Math.floor(t));
+  if(!diagnostic&&view==='player'&&season&&t>3&&!(duration()>0&&t>=duration()-1))save(positionKey(),Math.floor(t));
 }
 function resetMedia(){
   ++attemptSerial;activeAttempt=null;clearTimeout(loadTimer);clearTimeout(hideTimer);
-  video.onerror=video.onplaying=video.onpause=video.onloadedmetadata=video.ontimeupdate=video.onended=null;
-  video.pause();video.removeAttribute('src');video.load();video.hidden=false;
   if(av){
     const old=av;av=null;
     try{old.stop();}catch(e){}
@@ -187,7 +185,7 @@ function resetMedia(){
 }
 function stop(){++playback;resetMedia();}
 function leave(){
-  remember();stop();screen('detail');controls();focusOn($('episodes').children[episode]||$('watch'));
+  remember();stop();if(diagnostic){diagnostic=false;screen('home');focusOn($('nativeTest'));return;}screen('detail');controls();focusOn($('episodes').children[episode]||$('watch'));
 }
 function reveal(){
   $('controls').hidden=false;clearTimeout(hideTimer);
@@ -200,7 +198,7 @@ function setTransport(enabled){
 function failure(msg){
   resetMedia();setTransport(false);
   $('error').textContent=msg;$('retryPlayback').hidden=false;reveal();
-  focusOn($('browser'));
+  focusOn($('retryPlayback'));
 }
 function clock(n){return Math.floor(n/60)+':'+('0'+Math.floor(n%60)).slice(-2);}
 function updateTime(){
@@ -212,80 +210,78 @@ function updateTime(){
 function mediaPlaying(id){
   if(id!==attemptSerial||view!=='player')return;
   clearTimeout(loadTimer);$('error').textContent='';$('toggle').textContent='Pause';setTransport(true);
-  $('retryPlayback').hidden=true;save('last-'+selected.slug,{path:season.path,i:episode});storeRow('history',selected);
+  $('retryPlayback').hidden=true;if(!diagnostic){save('last-'+selected.slug,{path:season.path,i:episode});storeRow('history',selected);}
   reveal();focusOn($('toggle'));
 }
 function mediaEnded(id){
   if(id!==attemptSerial||view!=='player')return;
-  clearTimeout(loadTimer);save(positionKey(),0);save('seen-'+selected.slug,Math.max(episode+1,read('seen-'+selected.slug,0)));
+  clearTimeout(loadTimer);if(!diagnostic){save(positionKey(),0);save('seen-'+selected.slug,Math.max(episode+1,read('seen-'+selected.slug,0)));}
   $('toggle').textContent='Lecture';reveal();focusOn($('next').disabled?$('exit'):$('next'));
 }
-function startHtml(url,fail){
-  resetMedia();const id=attemptSerial;engine='html5';lastTime=0;activeAttempt=fail;
-  let started=false;
-  function failed(reason){if(id===attemptSerial&&view==='player'){if(started)remember();fail(reason);}}
-  video.onloadedmetadata=()=>{
-    if(id!==attemptSerial)return;
-    const t=read(positionKey(),0);if(t>0&&t<video.duration-5){try{video.currentTime=t;}catch(e){}}
-  };
-  video.onplaying=()=>{started=true;mediaPlaying(id);};
-  video.onpause=()=>{if(id!==attemptSerial)return;$('toggle').textContent='Lecture';remember();reveal();};
-  video.ontimeupdate=()=>{if(id===attemptSerial)updateTime();};
-  video.onended=()=>mediaEnded(id);
-  video.onerror=()=>failed('incompatible ou inaccessible');
-  loadTimer=setTimeout(()=>failed('délai dépassé'),15000);
-  try{video.src=url;const p=video.play();if(p)p.catch(()=>failed('lecture impossible'));}catch(e){failed('lecture impossible');}
+function nativeError(e){
+  return String(e&&(e.message||e.name||e)||'Erreur AVPlay').slice(0,160);
 }
-function nativeAPI(){
-  try{return window.webapis&&window.webapis.avplay||null;}catch(e){return null;}
-}
-function startNative(url,fail){
-  resetMedia();const id=attemptSerial;av=nativeAPI();
-  if(!av){startHtml(url,fail);return;}
-  engine='native';video.hidden=true;$('avSurface').hidden=false;$('player').classList.add('native');
+function startNative(api,url,fail){
+  resetMedia();const id=attemptSerial;av=api;
+  engine='native';$('avSurface').hidden=false;$('player').classList.add('native');
   lastTime=0;activeAttempt=fail;
-  let started=false;
-  function failed(){
-    if(id!==attemptSerial||view!=='player')return;
-    if(started)remember();
-    startHtml(url,fail);
+  let started=false,failedOnce=false;
+  function failed(reason){
+    if(failedOnce||id!==attemptSerial||view!=='player')return;
+    failedOnce=true;if(started)remember();fail(nativeError(reason));
+  }
+  function begin(){
+    if(id!==attemptSerial||failedOnce)return;
+    try{av.play();nativePaused=false;started=true;mediaPlaying(id);}catch(e){failed(e);}
   }
   try{
     av.open(url);av.setDisplayRect(0,0,1920,1080);
     if(typeof av.setDisplayMethod==='function')av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX');
     av.setListener({
-      onbufferingstart:()=>{},
-      onbufferingprogress:()=>{},
-      onbufferingcomplete:()=>{},
+      onbufferingstart:()=>{},onbufferingprogress:()=>{},onbufferingcomplete:()=>{},
       oncurrentplaytime:ms=>{if(id===attemptSerial){nativeTime=ms/1000;updateTime();}},
       onstreamcompleted:()=>{if(id===attemptSerial){nativePaused=true;mediaEnded(id);}},
       onerror:failed
     });
-    loadTimer=setTimeout(failed,15000);
+    loadTimer=setTimeout(()=>failed('Délai de préparation AVPlay dépassé'),25000);
     av.prepareAsync(()=>{
-      if(id!==attemptSerial)return;
+      if(id!==attemptSerial||failedOnce)return;
       try{
         nativeDuration=av.getDuration()/1000;
-        const t=read(positionKey(),0);
+        const t=diagnostic?0:read(positionKey(),0);
         if(t>0&&t<nativeDuration-5){try{av.seekTo(t*1000);}catch(e){}}
-        av.play();nativePaused=false;started=true;mediaPlaying(id);
-      }catch(e){failed();}
+        begin();
+      }catch(e){failed(e);}
     },failed);
-  }catch(e){failed();}
+  }catch(e){failed(e);}
 }
+async function testNative(){
+  stop();diagnostic=true;const session=playback;screen('player');
+  $('now').textContent='Test natif Samsung · vidéo locale';$('error').textContent='Connexion au moteur AVPlay…';
+  $('next').disabled=$('other').disabled=true;$('browser').hidden=true;
+  $('retryPlayback').hidden=true;$('bar').value=0;$('time').textContent='';setTransport(false);reveal();focusOn($('exit'));
+  const api=await YoruNative.connect();
+  if(session!==playback)return;
+  if(!api){failure('AVPlay indisponible. Installe la version de TizenBrew Plus avec le pont natif Yoru.');return;}
+  startNative(api,'http://127.0.0.1:17864/native-test.mp4',reason=>failure('Test natif impossible : '+reason));
+}
+$('nativeTest').onclick=testNative;
 async function play(i,h){
   if(view==='player')remember();
-  stop();const session=playback;episode=i;host=h;
+  stop();diagnostic=false;const session=playback;episode=i;host=h;
   const list=batch.episodes[i];
   if(!list||!list.length)return;
   screen('player');$('next').disabled=!(batch.episodes[i+1]||[]).length;
   $('other').disabled=list.length<2;$('browser').hidden=false;$('retryPlayback').hidden=true;
   $('bar').value=0;$('time').textContent='';setTransport(false);reveal();focusOn($('exit'));
-  let tried=0,externalCount=0;
+  const api=await YoruNative.connect();
+  if(session!==playback)return;
+  if(!api){failure('AVPlay indisponible. Mets à jour TizenBrew Plus avec le pont natif Yoru.');return;}
+  let tried=0,externalCount=0,lastError='';
   async function tryNext(){
     if(session!==playback||view!=='player')return;
     if(tried>=list.length){
-      failure(externalCount===list.length?'Les lecteurs proposés ouvrent des pages externes. Leur vidéo directe n’est pas disponible dans Yoru.':'La lecture a échoué sur les sources disponibles. Ouvre la saison sur Anime-Sama ou réessaie.');
+      failure(externalCount===list.length?'Les lecteurs proposés ouvrent des pages externes. Leur vidéo directe n’est pas disponible dans Yoru.':'Aucun flux direct compatible avec AVPlay.'+(lastError?' Dernière erreur : '+lastError:''));
       return;
     }
     resetMedia();
@@ -297,11 +293,10 @@ async function play(i,h){
       const url=item.url||safe(JSON.parse(await request({op:'link',path:season.path,id:item.id,token:batch.token})).u);
       if(session!==playback||attempt!==attemptSerial||view!=='player')return;
       if(!url){tryNext();return;}
-      if(externalPlayer(url)){externalCount++;tryNext();return;}
+      if(!YoruNative.direct(url)){externalCount++;tryNext();return;}
       let failed=false;
-      const fail=()=>{if(failed||session!==playback)return;failed=true;tryNext();};
-      if(nativeAPI()&&/\.(?:mp4|m4v|m3u8)(?:[?#]|$)/i.test(url))startNative(url,fail);
-      else startHtml(url,fail);
+      const fail=reason=>{if(failed||session!==playback)return;failed=true;lastError=reason;tryNext();};
+      startNative(api,url,fail);
     }catch(e){if(session===playback&&attempt===attemptSerial)tryNext();}
   }
   tryNext();
@@ -309,32 +304,30 @@ async function play(i,h){
 function seek(delta){
   const d=duration();if(!engine||!Number.isFinite(d)||d<=0)return;
   const t=Math.min(Math.max(0,d-0.25),Math.max(0,position()+delta));
-  try{if(engine==='native')av.seekTo(Math.max(1,Math.floor(t*1000)));else video.currentTime=t;}catch(e){}
+  try{av.seekTo(Math.max(1,Math.floor(t*1000)));}catch(e){}
   reveal();
 }
 function pauseMedia(){
   if(!engine)return;
   try{
-    if(engine==='native'){if(!nativePaused){av.pause();nativePaused=true;remember();$('toggle').textContent='Lecture';reveal();}}
-    else video.pause();
+    if(!nativePaused){av.pause();nativePaused=true;remember();$('toggle').textContent='Lecture';reveal();}
   }catch(e){}
 }
 $('toggle').onclick=()=>{
   if(!engine)return;
   if(!paused()){pauseMedia();return;}
   try{
-    if(engine==='native'){av.play();nativePaused=false;$('toggle').textContent='Pause';reveal();}
-    else{const p=video.play();if(p)p.catch(()=>{if(activeAttempt)activeAttempt();});}
+    av.play();nativePaused=false;$('toggle').textContent='Pause';reveal();
   }catch(e){if(activeAttempt)activeAttempt();}
 };
 $('exit').onclick=leave;$('next').onclick=()=>play(episode+1,0);
 $('other').onclick=()=>play(episode,(host+1)%batch.episodes[episode].length);
-$('retryPlayback').onclick=()=>play(episode,0);
+$('retryPlayback').onclick=()=>diagnostic?testNative():play(episode,0);
 $('rewind').onclick=()=>seek(-10);$('forward').onclick=()=>seek(10);
 // Preserve source-site navigation/context. Never open the isolated embed host.
 $('browser').onclick=()=>{remember();external(SITE+season.path);};
 window.addEventListener('pagehide',()=>{remember();stop();});
-window.addEventListener('pageshow',e=>{if(e.persisted&&view==='player'){screen('detail');controls();focusOn($('episodes').children[episode]||$('watch'));}});
+window.addEventListener('pageshow',e=>{if(e.persisted&&view==='player')leave();});
 function move(key){
   const root=$(view);
   const candidates=Array.from(root.querySelectorAll("button,input")).filter(el=>el.offsetParent!==null&&!el.disabled);
@@ -363,7 +356,7 @@ document.addEventListener('keydown',e=>{
     reveal();
     if(hidden&&!back){e.preventDefault();focusOn($('toggle'));if(k==='ArrowLeft'||k==='ArrowRight')seek(k==='ArrowLeft'?-10:10);return;}
   }
-  if(back){if(view==='home'&&tab==='catalog'&&!$('input').value)return;
+  if(back){if(view==='home'&&tab==='catalog'&&!$('input').value){if(window.parent!==window)window.parent.postMessage({protocol:'yoru-avplay-v1',type:'back'},'*');return;}
     e.preventDefault();e.stopPropagation();
     if(view==='player')leave();else if(view==='detail')$('back').click();else{choose('catalog');focusOn($('catalog'));}return;
   }
