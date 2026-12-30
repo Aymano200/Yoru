@@ -2,11 +2,11 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const dir=__dirname+'/../app/v0.3.1/';
 const ctx=vm.createContext({URL});
 vm.runInContext(fs.readFileSync(dir+'source.js','utf8'),ctx);
-const {endpoint,handler}=require(dir+'service.js');
+const {endpoint,handler,metadataRequest}=require(dir+'service.js');
 test('only catalogue paths and selected episode requests',()=>{
   assert.equal(endpoint({op:'page',path:'/catalogue/abc/saison1/vostfr/'}),'/catalogue/abc/saison1/vostfr/');
   for(const path of ['/catalogue/../','//evil.org','/catalogue/a/../../','/catalogue/a/%2e%2e/','/admin'])assert.equal(endpoint({op:'page',path}),null);
-  assert.match(endpoint({op:'list',search:'a&b',page:'2'}),/a%26b&page=2/);
+  assert.equal(endpoint({op:'list',search:'a&b',page:'2'}),'/catalogue/?search=a%26b&page=2');
   assert.equal(endpoint({op:'link',path:'/catalogue/a/saison1/vf/',id:'7',token:'a+b'}),'/api/lien.php?j=a%2Bb&l=7');
 });
 test('reject unrelated origins',()=>{
@@ -26,16 +26,18 @@ test('HTML IDs are unique and cover JS bindings',()=>{
  for(const m of fs.readFileSync(dir+'app.js','utf8').matchAll(/\$\('([^']+)'\)/g))assert.ok(ids.includes(m[1]),m[1]);
 });
 const {EventEmitter}=require('node:events');
-function launcher(response){
+function launcher(response,route='/?op=list&page=1&search=alpha'){
  let handler,listen,options;
  const sandbox={module:{exports:{}},Buffer,setTimeout,clearTimeout,require:name=>{
    if(name==='http')return {createServer:fn=>{handler=fn;return {on:()=>{},listen:(...args)=>listen=args};}};
-   if(name==='https')return {get:(opts,cb)=>{
-     options=opts;
-     const req=new EventEmitter();
-     process.nextTick(()=>response(cb,req));
-     return req;
-   }};
+   if(name==='https')return {
+     get:(opts,cb)=>{
+       options=opts;const req=new EventEmitter();process.nextTick(()=>response(cb,req));return req;
+     },
+     request:(opts,cb)=>{
+       options=opts;const req=new EventEmitter();req.end=body=>{options.body=body;process.nextTick(()=>response(cb,req));};return req;
+     }
+   };
    if(name==='querystring')return require(name);
    throw Error('Cannot find module '+name);
  }};
@@ -43,7 +45,7 @@ function launcher(response){
  assert.deepEqual(listen,[17864,'127.0.0.1']);
  return new Promise(resolve=>{
    let status;
-   handler({headers:{host:'127.0.0.1:17864',origin:'http://127.0.0.1:8081'},method:'GET',url:'/?op=list&page=1&search=alpha'},
+   handler({headers:{host:'127.0.0.1:17864',origin:'http://127.0.0.1:8081'},method:'GET',url:route},
      {writeHead:s=>{assert.equal(status,undefined);status=s;},end:body=>resolve({status,body,options})});
  });
 }
@@ -66,4 +68,37 @@ test('network error, refusal, redirect and oversized body',async()=>{
    r.emit('data',Buffer.alloc(5000001));r.emit('end');
  });
  assert.equal(large.status,502);
+});
+
+test('AniList request is fixed POST with validated variables',async()=>{
+  assert.equal(metadataRequest({op:'meta',name:''}),null);
+  assert.equal(metadataRequest({op:'meta',id:'1.5'}),null);
+  const query=JSON.parse(metadataRequest({op:'meta',name:'Alpha \"Beta\"'}));
+  assert.equal(query.variables.name,'Alpha "Beta"');assert.match(query.query,/Page\(/);assert.match(query.query,/synonyms/);
+  const result=await launcher(cb=>{
+    const r=Object.assign(new EventEmitter(),{statusCode:200});cb(r);
+    r.emit('data',Buffer.from('{"data":{}}'));r.emit('end');
+  },'/?op=meta&id=77');
+  assert.equal(result.status,200);assert.equal(result.options.hostname,'graphql.anilist.co');assert.equal(result.options.method,'POST');
+  assert.deepEqual(JSON.parse(result.options.body).variables,{id:77});
+});
+test('metadata matches aliases, exact IDs, and avoids ambiguous remakes',()=>{
+  const a={name:'Titre français',slug:'titre-francais',kind:'anime'};
+  const series={id:1,title:{romaji:'Japanese name'},synonyms:['Titre français'],format:'TV'};
+  const film={id:2,title:{english:'Titre français'},format:'MOVIE'};
+  assert.equal(ctx.matchMetadata(a,[film,series]).id,1);
+  assert.equal(ctx.matchMetadata({...a,kind:'film'},[film,series]).id,2);
+  assert.equal(ctx.matchMetadata({...a,id:2},[film,series]).id,2);
+  assert.equal(ctx.matchMetadata(a,[series,{...series,id:3}]),null);
+  assert.equal(ctx.matchMetadata(a,[{id:8,title:{english:'Unrelated'}}]),null);
+});
+test('external player pages distinguished from direct video URLs',()=>{
+  assert.equal(ctx.externalPlayer('https://ansembed.net/e/test'),true);
+  assert.equal(ctx.externalPlayer('https://example.test/embed/test'),true);
+  assert.equal(ctx.externalPlayer('https://example.test/stream/movie.mp4?x=1'),false);
+});
+
+test('health check exposes current service version before catalogue requests',async()=>{
+ const result=await launcher(()=>{throw Error('health must not call a remote site');},'/?op=health');
+ assert.equal(result.status,200);assert.equal(JSON.parse(result.body).version,'0.6.2');
 });
