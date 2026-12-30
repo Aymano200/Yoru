@@ -100,5 +100,18 @@ test('external player pages distinguished from direct video URLs',()=>{
 
 test('health check exposes current service version before catalogue requests',async()=>{
  const result=await launcher(()=>{throw Error('health must not call a remote site');},'/?op=health');
- assert.equal(result.status,200);assert.equal(JSON.parse(result.body).version,'0.6.2');
+ assert.equal(result.status,200);assert.equal(JSON.parse(result.body).version,'0.7.0');
+});
+test('silent native test clip serves byte ranges with no upstream request',()=>{
+ const call=(range,method='GET')=>{
+  let status,headers,body;
+  handler({headers:{host:'127.0.0.1:17864',range},method,url:'/native-test.mp4'},
+   {writeHead:(s,h)=>{status=s;headers=h;},end:b=>body=b});
+  return {status,headers,body};
+ };
+ const full=call();assert.equal(full.status,200);assert.equal(full.headers['Content-Type'],'video/mp4');
+ assert.equal(full.body.toString('ascii',4,8),'ftyp');
+ const part=call('bytes=0-31');assert.equal(part.status,206);assert.equal(part.body.length,32);
+ assert.deepEqual(part.body,full.body.subarray(0,32));
+ assert.equal(call('bytes=999999-').status,416);assert.equal(call(undefined,'HEAD').body,undefined);
 });
