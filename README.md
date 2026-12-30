@@ -1,4 +1,4 @@
-# Yoru 0.6.2 · Samsung TV
+# Yoru 0.7.0 · Samsung TV
 
 Module GitHub Aymano200/Yoru. Fermer entièrement TizenBrew Plus puis le relancer pour charger le nouveau service. Le chemin app/v0.3.1/index.html reste stable. Le numéro affiché dans le bandeau fait foi. Si l'application détecte un ancien service encore actif, elle demande de redémarrer TizenBrew.
 
@@ -12,19 +12,22 @@ Sélectionner Rechercher avec OK pour ouvrir le clavier. Les résultats changent
 
 ## Lecture et limites
 
-Yoru essaie les sources disponibles successivement et conserve les commandes lecture/pause, saut de dix secondes, lecteur suivant et épisode suivant. Le lecteur HTML5 utilise les capacités vidéo du navigateur Tizen. Pour les URL directes MP4/M4V/HLS, si l'API Samsung AVPlay est déjà disponible dans le contexte, Yoru peut l'utiliser et revient à HTML5 si elle échoue. La compatibilité avec AVPlay sur le téléviseur physique n'est pas confirmée.
+Yoru utilise exclusivement Samsung AVPlay pour lire des flux vidéo directs HTTPS compatibles (MP4, HLS et autres formats pris en charge par le modèle). Aucun lecteur HTML5 ni repli automatique vers le navigateur. Pour une installation TizenBrew Plus, **installer le WGT 2.0.8 ou ultérieur** : le lanceur ouvre Yoru dans une page native signée et charge la bibliothèque Samsung, puis échange des messages limités au contrôle du lecteur. Les autres modules conservent leur lancement habituel. Le bouton Test AVPlay de Yoru lit un clip de test synthétique silencieux H.264 de six secondes, servi exclusivement sur la boucle locale, pour isoler les problèmes du moteur de ceux des sources distantes.
+
+Le lecteur offre lecture/pause, sauts de dix secondes, reprise de position, autre source et épisode suivant, et peut être quitté avec Retour. La densité des commandes et le focus sont prévus pour une télécommande. La lecture matérielle effective sur Samsung Q60T reste à vérifier.
 
 Les pages d'intégration externes (notamment ansembed.net) ne sont pas des flux vidéo directs. Yoru ne les ouvre plus isolément. Si toutes les sources échouent ou exigent un lecteur web externe, le bouton Saison sur Anime-Sama ouvre la page originale dans le navigateur. Le site peut toutefois rester incapable de lire une vidéo si son hébergeur est incompatible avec TLS, indisponible ou bloqué par la région. Aucun certificat ni aucune protection HTTPS n'est désactivé. Yoru ne garantit pas la lecture de toutes les vidéos et ne récupère pas les flux internes des lecteurs tiers. Ne lire que des contenus auxquels on est autorisé à accéder.
 
 ## Service
 
-Le service Node intégré à TizenBrew écoute uniquement sur 127.0.0.1:17864, accepte les requêtes de l'application locale sur le port 8081 et utilise uniquement les endpoints HTTPS prédéfinis d'Anime-Sama et d'AniList. Aucun paquet npm n'est nécessaire. Les valeurs eps, epsMeta et epsJeton sont lues comme données, sans exécuter les scripts distants. Les numéros affichés correspondent aux positions dans les listes et peuvent différer pour les hors-série et les arcs.
+Le service Node intégré à TizenBrew écoute uniquement sur 127.0.0.1:17864, accepte les requêtes de l'application locale sur le port 8081 et utilise uniquement les endpoints HTTPS prédéfinis d'Anime-Sama et d'AniList. Son seul endpoint vidéo est le clip de diagnostic local, qui prend en charge les requêtes HEAD et Range. Aucun paquet npm n'est nécessaire. Les valeurs eps, epsMeta et epsJeton sont lues comme données, sans exécuter les scripts distants. Les numéros affichés correspondent aux positions dans les listes et peuvent différer pour les hors-série et les arcs.
 
 ## Tests
 
-Avec Node, Playwright, Chromium et FFmpeg disponibles, lancer depuis la racine du dépôt :
+Avec Node, Playwright et Chromium disponibles, lancer depuis la racine du dépôt :
 
     node --test tests/*.cjs
     node smoke.cjs
+    YORU_NATIVE_HOST=/chemin/TizenBrew/tizenbrew-app/TizenBrew/tizenbrew-ui/public node bridge-smoke.cjs
 
-La variable CHROMIUM précise l'exécutable. Les réponses de services sont simulées dans les tests de régression, et la vidéo WebM est générée localement. L'adaptateur AVPlay est testé avec une API simulée. En complément, la version 0.6.2 a été vérifiée avec le vrai HTML du catalogue et une réponse AniList réelle. Aucune lecture d'un épisode distant ni exécution sur Samsung Q60T physique n'a été effectuée.
+La variable CHROMIUM précise l'exécutable. Les réponses de services sont simulées dans les tests de régression. Le clip MP4 de diagnostic est original, sans musique ni audio. L'adaptateur AVPlay est testé avec une API simulée à 1280 et 1920 pixels, et le pont entre les deux pages est testé dans un navigateur avec deux origines distinctes. En complément, la version 0.6.2 a été vérifiée avec le vrai HTML du catalogue et une réponse AniList réelle. Aucune lecture d'un épisode distant ni exécution sur Samsung Q60T physique n'a été effectuée.
