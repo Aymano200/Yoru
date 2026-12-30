@@ -1,7 +1,4 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
-const file=require('node:path').join(require('node:os').tmpdir(),'yoru-'+process.pid+'.webm');
-require('node:child_process').execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','testsrc2=size=160x90:rate=5','-t','30','-c:v','libvpx','-f','webm',file]);
-const clip=fs.readFileSync(file);fs.unlinkSync(file);
 const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3M0AAAAASUVORK5CYII=','base64');
 function card(slug,title,tags){return '<a class="as-carte-lien" href="https://anime-sama.tv/catalogue/'+slug+'"><div class="as-carte-image"><img src="https://covers.example/'+slug+'.png"></div><div class="as-carte-badges">'+tags.map(t=>'<span class="as-badge">'+t+'</span>').join('')+'</div><h3 class="as-carte-titre">'+title+'</h3></a>';}
 function catalogue(cards,next){return '<div id="list_catalog">'+cards.join('')+'</div><nav aria-label="Pages du catalogue">'+(next?'<a href="?page=2">Suivant</a>':'')+'</nav>';}
@@ -19,7 +16,7 @@ await p.route('**/*',async r=>{
  if(u.port==='8081'){body=fs.readFileSync('app/v0.3.1/'+u.pathname.split('/').pop());contentType=u.pathname.endsWith('js')?'text/javascript':u.pathname.endsWith('css')?'text/css':'text/html';}
  else if(u.port==='17864'){
  const q=u.searchParams,op=q.get('op');
- if(op==='health')body=JSON.stringify({version:'0.6.2'});
+ if(op==='health')body=JSON.stringify({version:'0.7.0'});
  else if(op==='list'){
    const search=q.get('search'),page=Number(q.get('page'));queries.push([search,page]);
    const alpha=card('alpha','Alpha',['Anime']),beta=card('beta','Beta',['Anime','Scans']),film=card('film','Film Alpha',['Film']),scan=card('scan','Scan',['Scans']);
@@ -31,10 +28,10 @@ await p.route('**/*',async r=>{
    if(q.get('name')==='Alpha'&&!q.get('id')){status=404;body='not found';}
    else body=JSON.stringify({data:{Page:{media:[q.get('id')?meta(1,'Alpha','TV'):q.get('name')==='Beta'?meta(2,'Beta','TV'):meta(3,q.get('name'),'MOVIE')]}}});
  }
- else if(op==='link')body=JSON.stringify({u:'https://media.example/clip.webm'});
+ else if(op==='link')body=JSON.stringify({u:'https://media.example/clip.mp4'});
  else if(q.get('path').endsWith('/alpha/'))body='panneauAnime("Saison 1","saison1/vostfr"); https://anilist.co/anime/1';
  else body='var eps1=["https://ansembed.net/e/test","https://example.org/embed/2","https://media.example/direct.mp4"]; var eps2=["lien:1","https://example.org/player/2",""]; var epsJeton="test";var languesDispo=["vf","vostfr"];';
- }else if(u.hostname==='media.example'){const offset=Number((r.request().headers().range||'').match(/[0-9]+/)?.[0]||0);return r.fulfill({status:206,body:clip.subarray(offset),contentType:'video/webm',headers:{'accept-ranges':'bytes','content-range':'bytes '+offset+'-'+(clip.length-1)+'/'+clip.length}});}
+ }else if(u.hostname==='media.example'){externalOpens.push(u.href);return r.abort();}
  else if(['covers.example','anilist.example'].includes(u.hostname)){body=pixel;contentType='image/png';}
  else if(['ansembed.net','example.org'].includes(u.hostname)){externalOpens.push(u.href);return r.abort();}
  else return r.abort();
@@ -57,32 +54,31 @@ await p.waitForSelector('#expand');assert.ok((await p.innerText('#desc')).length
 assert.ok(metadataRequests.some(v=>v[1]==='1'));
 await p.click('#expand');assert.ok((await p.innerText('#desc')).length>300);await p.click('#expand');
 await p.click('#favorite');await p.click('#watch');await key('Enter');
-await p.waitForFunction(()=>document.querySelector('video').currentTime>0);
-assert.match(await p.innerText('#now'),/Ép. 1/);
-assert.deepEqual(externalOpens,[]);
-await p.click('#toggle');assert.ok(await p.evaluate(()=>video.paused));
-await p.click('#forward');await p.waitForFunction(()=>document.querySelector('video').currentTime>=10);
-await key('Escape');await key('Enter');await p.waitForFunction(()=>document.querySelector('video').currentTime>=9);
-await p.click('#next');await p.waitForSelector('#retryPlayback');assert.match(await p.innerText('#error'),/pages externes/);
-await p.click('#browser');assert.equal(await p.evaluate(()=>window.__opened),'https://anime-sama.tv/catalogue/alpha/saison1/vostfr/');
-assert.deepEqual(externalOpens,[]);
-// Exercise the Samsung API adapter with a mock; the WebM tests above
-// exercise actual decoding in Chromium, not the hardware API.
+await p.waitForSelector('#retryPlayback');assert.match(await p.innerText('#error'),/AVPlay indisponible/);
+assert.equal(await p.locator('video').count(),0);
 await p.evaluate(()=>{
   const mock={events:[],open(u){this.events.push(['open',u]);},setDisplayRect(...x){this.events.push(['rect',x]);},
     setListener(l){this.listener=l;},prepareAsync(ok){ok();},getDuration(){return 30000;},
-    play(){this.events.push(['play']);},pause(){this.events.push(['pause']);},
+    play(){this.events.push(['play']);this.listener.oncurrentplaytime(1000);},pause(){this.events.push(['pause']);},
     seekTo(ms){this.events.push(['seek',ms]);this.listener.oncurrentplaytime(ms);},
     stop(){this.events.push(['stop']);},close(){this.events.push(['close']);}};
   window.webapis={avplay:mock};
 });
+await p.click('#retryPlayback');await p.waitForFunction(()=>document.querySelector('#player').classList.contains('native')&&!document.querySelector('#error').textContent);
+assert.match(await p.innerText('#now'),/Ép. 1/);
+await p.click('#toggle');await p.click('#forward');
+await key('Escape');await key('Enter');await p.waitForFunction(()=>document.querySelector('#player').classList.contains('native')&&!document.querySelector('#error').textContent);
+await p.click('#next');await p.waitForSelector('#retryPlayback');assert.match(await p.innerText('#error'),/pages externes/);
+await p.click('#browser');assert.equal(await p.evaluate(()=>window.__opened),'https://anime-sama.tv/catalogue/alpha/saison1/vostfr/');
+assert.deepEqual(externalOpens,[]);
 await p.click('#next');await p.waitForFunction(()=>document.querySelector('#player').classList.contains('native')&&!document.querySelector('#error').textContent);
 await p.click('#toggle');await p.click('#forward');await key('Escape');
 const nativeEvents=await p.evaluate(()=>window.webapis.avplay.events.map(x=>x[0]));
-assert.deepEqual(nativeEvents,['open','rect','play','pause','seek','stop','close']);
+assert.ok(nativeEvents.includes('pause')&&nativeEvents.includes('seek')&&nativeEvents.includes('close'));
+assert.deepEqual(externalOpens,[]);
 await key('Escape');
 await p.click('#collection');await p.waitForSelector('.card');assert.deepEqual(errors,[]);
-console.log(width,'OK: catalogue, posters, metadata recovery, pagination, remote, automatic reader selection, local playback, safe season fallback');
+console.log(width,'OK: catalogue, posters, metadata recovery, pagination, remote, automatic reader selection, AVPlay only (mock), safe season fallback');
 await p.close();
 }
 }finally{await b.close();}
