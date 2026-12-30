@@ -1,5 +1,5 @@
 'use strict';
-let view='home', tab='catalog', rows=[], page=0, sequence=0, detailId=0, seasonId=0, playback=0, selected, season, show, batch, origin, episode=0, host=0, target='', searchTimer, hideTimer, expanded=false;
+let view='home', tab='catalog', rows=[], page=0, sequence=0, detailId=0, seasonId=0, playback=0, selected, season, show, batch, origin, episode=0, host=0,  searchTimer, hideTimer, expanded=false, hasNext=false, retryAppend=false;
 const video=$('video');
 const label=a=>a.meta&&(a.meta.title.english||a.meta.title.romaji)||a.name;
 const art=a=>a.meta&&a.meta.coverImage&&safe(a.meta.coverImage.extraLarge||a.meta.coverImage.large);
@@ -20,10 +20,13 @@ function external(url){if(!safe(url))return;try{
 function saved(k){const a=read('yoru6-'+k,[]);return Array.isArray(a)?a:[];}
 function storeRow(k,a,remove){
   const arr=saved(k).filter(x=>x.slug!==a.slug);
-  if(!remove)arr.unshift({slug:a.slug,name:a.name,meta:a.meta,id:a.id});
+  if(!remove)arr.unshift({slug:a.slug,name:a.name,meta:a.meta,id:a.id,poster:a.poster,kind:a.kind});
   save('yoru6-'+k,k==='history'?arr.slice(0,50):arr);
 }
-function paint(el,a){el.style.backgroundImage=art(a)?'url('+JSON.stringify(art(a))+')':'';}
+function paint(el,a){
+  const urls=[art(a),safe(a.poster)].filter(Boolean);
+  el.style.backgroundImage=Array.from(new Set(urls)).map(url=>'url('+JSON.stringify(url)+')').join(',');
+}
 function restoreLegacy(a){
   if(!a.meta)return;
   const id=a.meta.id,done=read('yoru6-migrated',{});
@@ -40,24 +43,38 @@ function refreshCard(a){
 }
 function render(items){
   items.forEach(a=>{
+    if(!a.meta)cacheLookup(a);
     const el=btn('cards','',()=>openDetail(a,el));el.className='card';a.el=el;
     const pic=document.createElement('div');pic.className='pic';el.appendChild(pic);el.appendChild(document.createElement('span'));refreshCard(a);
   });
 }
 async function load(append){
   const ticket=++sequence,term=$('input').value.trim(),next=append?page+1:1;
+  retryAppend=append;
   $('retry').hidden=true;$('more').hidden=true;
-  if(!append){rows=[];page=0;$('cards').textContent='';}
+  if(!append){rows=[];page=0;hasNext=false;$('cards').textContent='';}
   $('status').textContent='Chargement…';
   try{
-    let result=tab==='catalog'?parseList(await request({op:'list',search:term,page:next})):saved(tab);
+    let result=[],currentPage=next,more=false;
+    if(tab==='catalog'){
+      await ensureService();if(ticket!==sequence)return;
+      // A page can contain only scans. Follow the source pagination, not
+      // the number of anime cards left after filtering.
+      for(let n=0;n<5;n++){
+        const parsed=parseList(await request({op:'list',search:term,page:currentPage}));
+        if(ticket!==sequence)return;
+        result=parsed.items;more=parsed.more;
+        if(result.length||!more||n===4)break;
+        currentPage++;
+      }
+    }else result=saved(tab);
     if(ticket!==sequence)return;
     const known=new Set(rows.map(a=>a.slug));
     const added=result.filter(a=>!known.has(a.slug));
-    rows=rows.concat(added);page=next;render(added);
-    $('status').textContent=rows.length?rows.length+' titres · Anime-Sama':'Aucun titre trouvé.';
-    $('more').hidden=tab!=='catalog'||!added.length;
-    if(append&&view==='home')focusOn(added.length?added[0].el:rows.length?rows[rows.length-1].el:$('search'));
+    rows=rows.concat(added);page=currentPage;hasNext=more;render(added);
+    $('status').textContent=rows.length?rows.length+' titres · Anime-Sama':more?'Aucun anime sur ces pages. Affiche la suite.':'Aucun titre trouvé.';
+    $('more').hidden=tab!=='catalog'||!hasNext;
+    if(append&&view==='home')focusOn(added.length?added[0].el:hasNext?$('more'):rows.length?rows[rows.length-1].el:$('search'));
     enrich(added,false);
   }catch(e){if(ticket===sequence){$('status').textContent=e.message;$('retry').hidden=false;if(append&&view==='home')focusOn($('retry'));}}
 }
@@ -85,7 +102,7 @@ $('input').oninput=()=>{
 };
 $('input').onblur=()=>{if(!$('input').hidden){$('input').hidden=true;$('search').hidden=false;$('search').textContent='⌕　'+($('input').value.trim()||'Rechercher un anime');}};
 $('clear').onclick=()=>{choose('catalog');focusOn($('search'));};
-$('more').onclick=()=>load(true);$('retry').onclick=()=>load(page>0);
+$('more').onclick=()=>load(true);$('retry').onclick=()=>load(retryAppend);
 function controls(){
   const fav=saved('collection').some(x=>x.slug===selected.slug);
   $('favorite').textContent=fav?'✓ Ma collection':'♡ Ajouter à ma collection';
@@ -96,7 +113,7 @@ function describe(){
   const m=selected.meta||{};paint($('poster'),selected);$('title').textContent=label(selected);
   $('meta').textContent=[m.seasonYear,(m.genres||[]).join(' · ')].filter(Boolean).join(' · ');
   const desc=(m.description||'').replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').trim();
-  $('desc').textContent=expanded||desc.length<=300?desc:desc.slice(0,300).replace(/\s+\S*$/,'')+'…';
+  $('desc').textContent=desc?(expanded||desc.length<=300?desc:desc.slice(0,300).replace(/\s+\S*$/,'')+'…'):'Synopsis AniList indisponible pour le moment.';
   $('expand').hidden=desc.length<=300;$('expand').textContent=expanded?'Réduire':'Lire la suite';
   $('expand').setAttribute('aria-expanded',String(expanded));controls();
 }
@@ -109,11 +126,11 @@ function clearSections(){['seasons','langs','episodes','hosts'].forEach(k=>$(k).
 async function openDetail(a,el){
   const id=++detailId;origin=el;selected=a;expanded=false;season=batch=show=null;
   screen('detail');clearSections();describe();$('detail').scrollTop=0;focusOn($('watch'));
-  $('info').textContent='Chargement des saisons…';storeRow('history',a);
+  $('info').textContent='Chargement des saisons…';storeRow('history',a);if(!a.meta)enrich([a],true);
   try{
     const html=await request({op:'page',path:path(a)});if(id!==detailId)return;
     show=parseShow(html,a.slug);
-    if(show.id&&(!a.meta||a.meta.id!==show.id)){a.id=show.id;a.meta=null;describe();enrich([a],true);}
+    if(show.id){a.id=show.id;if(!a.meta||a.meta.id!==show.id){a.meta=null;if(cacheLookup(a))refreshCard(a);else{describe();enrich([a],true);}}}
     if(!show.seasons.length)throw Error('Aucune saison reconnue. Ouvre la fiche sur Anime-Sama.');
     const last=read('last-'+a.slug,{});
     selectSeason(show.seasons.find(s=>s.path===last.path)||show.seasons[0]);
@@ -147,65 +164,177 @@ async function selectSeason(s,manual){
     }
   }catch(e){if(id===seasonId){$('info').textContent=e.message;btn('hosts','Ouvrir la saison ↗',()=>external(SITE+s.path));btn('hosts','Réessayer',()=>selectSeason(s,true));}}
 }
+let engine=null, av=null, nativeTime=0, nativeDuration=0, nativePaused=true, loadTimer, attemptSerial=0, activeAttempt=null, lastTime=0;
 function positionKey(){return 'resume-'+season.path+episode;}
+function position(){return engine==='native'?nativeTime:engine==='html5'?video.currentTime:0;}
+function duration(){return engine==='native'?nativeDuration:engine==='html5'?video.duration:0;}
+function paused(){return engine==='native'?nativePaused:engine==='html5'?video.paused:true;}
 function remember(){
-  if(view==='player'&&video.currentTime>3&&!video.ended)save(positionKey(),Math.floor(video.currentTime));
+  const t=position();
+  if(view==='player'&&season&&t>3&&!(duration()>0&&t>=duration()-1))save(positionKey(),Math.floor(t));
 }
-function stop(){++playback;clearTimeout(hideTimer);video.pause();video.removeAttribute('src');video.load();target='';}
+function resetMedia(){
+  ++attemptSerial;activeAttempt=null;clearTimeout(loadTimer);clearTimeout(hideTimer);
+  video.onerror=video.onplaying=video.onpause=video.onloadedmetadata=video.ontimeupdate=video.onended=null;
+  video.pause();video.removeAttribute('src');video.load();video.hidden=false;
+  if(av){
+    const old=av;av=null;
+    try{old.stop();}catch(e){}
+    try{old.close();}catch(e){}
+  }
+  engine=null;nativeTime=0;nativeDuration=0;nativePaused=true;
+  $('player').classList.remove('native');$('avSurface').hidden=true;
+}
+function stop(){++playback;resetMedia();}
 function leave(){
   remember();stop();screen('detail');controls();focusOn($('episodes').children[episode]||$('watch'));
 }
 function reveal(){
   $('controls').hidden=false;clearTimeout(hideTimer);
-  if(!video.paused&&!video.ended&&!$('error').textContent)hideTimer=setTimeout(()=>$('controls').hidden=true,4000);
+  if(engine&&!paused()&&!$('error').textContent)hideTimer=setTimeout(()=>$('controls').hidden=true,4000);
+}
+function setTransport(enabled){
+  ['toggle','rewind','forward'].forEach(k=>$(k).disabled=!enabled);
+  if(!enabled)$('toggle').textContent='Lecture';
 }
 function failure(msg){
-  $('error').textContent=msg;$('browser').hidden=false;reveal();focusOn($('other').disabled?$('browser'):$('other'));
+  resetMedia();setTransport(false);
+  $('error').textContent=msg;$('retryPlayback').hidden=false;reveal();
+  focusOn($('browser'));
+}
+function clock(n){return Math.floor(n/60)+':'+('0'+Math.floor(n%60)).slice(-2);}
+function updateTime(){
+  const d=duration(),t=position();
+  if(!Number.isFinite(d)||d<=0||!Number.isFinite(t))return;
+  $('time').textContent=clock(t)+' / '+clock(d);$('bar').value=Math.min(1,t/d);
+  if(Date.now()-lastTime>5000){remember();lastTime=Date.now();}
+}
+function mediaPlaying(id){
+  if(id!==attemptSerial||view!=='player')return;
+  clearTimeout(loadTimer);$('error').textContent='';$('toggle').textContent='Pause';setTransport(true);
+  $('retryPlayback').hidden=true;save('last-'+selected.slug,{path:season.path,i:episode});storeRow('history',selected);
+  reveal();focusOn($('toggle'));
+}
+function mediaEnded(id){
+  if(id!==attemptSerial||view!=='player')return;
+  clearTimeout(loadTimer);save(positionKey(),0);save('seen-'+selected.slug,Math.max(episode+1,read('seen-'+selected.slug,0)));
+  $('toggle').textContent='Lecture';reveal();focusOn($('next').disabled?$('exit'):$('next'));
+}
+function startHtml(url,fail){
+  resetMedia();const id=attemptSerial;engine='html5';lastTime=0;activeAttempt=fail;
+  let started=false;
+  function failed(reason){if(id===attemptSerial&&view==='player'){if(started)remember();fail(reason);}}
+  video.onloadedmetadata=()=>{
+    if(id!==attemptSerial)return;
+    const t=read(positionKey(),0);if(t>0&&t<video.duration-5){try{video.currentTime=t;}catch(e){}}
+  };
+  video.onplaying=()=>{started=true;mediaPlaying(id);};
+  video.onpause=()=>{if(id!==attemptSerial)return;$('toggle').textContent='Lecture';remember();reveal();};
+  video.ontimeupdate=()=>{if(id===attemptSerial)updateTime();};
+  video.onended=()=>mediaEnded(id);
+  video.onerror=()=>failed('incompatible ou inaccessible');
+  loadTimer=setTimeout(()=>failed('délai dépassé'),15000);
+  try{video.src=url;const p=video.play();if(p)p.catch(()=>failed('lecture impossible'));}catch(e){failed('lecture impossible');}
+}
+function nativeAPI(){
+  try{return window.webapis&&window.webapis.avplay||null;}catch(e){return null;}
+}
+function startNative(url,fail){
+  resetMedia();const id=attemptSerial;av=nativeAPI();
+  if(!av){startHtml(url,fail);return;}
+  engine='native';video.hidden=true;$('avSurface').hidden=false;$('player').classList.add('native');
+  lastTime=0;activeAttempt=fail;
+  let started=false;
+  function failed(){
+    if(id!==attemptSerial||view!=='player')return;
+    if(started)remember();
+    startHtml(url,fail);
+  }
+  try{
+    av.open(url);av.setDisplayRect(0,0,1920,1080);
+    if(typeof av.setDisplayMethod==='function')av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX');
+    av.setListener({
+      onbufferingstart:()=>{},
+      onbufferingprogress:()=>{},
+      onbufferingcomplete:()=>{},
+      oncurrentplaytime:ms=>{if(id===attemptSerial){nativeTime=ms/1000;updateTime();}},
+      onstreamcompleted:()=>{if(id===attemptSerial){nativePaused=true;mediaEnded(id);}},
+      onerror:failed
+    });
+    loadTimer=setTimeout(failed,15000);
+    av.prepareAsync(()=>{
+      if(id!==attemptSerial)return;
+      try{
+        nativeDuration=av.getDuration()/1000;
+        const t=read(positionKey(),0);
+        if(t>0&&t<nativeDuration-5){try{av.seekTo(t*1000);}catch(e){}}
+        av.play();nativePaused=false;started=true;mediaPlaying(id);
+      }catch(e){failed();}
+    },failed);
+  }catch(e){failed();}
 }
 async function play(i,h){
-  if(view==='player')remember();stop();$('toggle').textContent='Lecture';const id=playback;episode=i;host=h;
-  const list=batch.episodes[i],item=list[h];
-  screen('player');$('now').textContent=label(selected)+' · '+season.label+' · Ép. '+(i+1)+' · '+item.host;
-  $('error').textContent='Chargement…';$('next').disabled=!(batch.episodes[i+1]||[]).length;
-  $('other').disabled=list.length<2;$('browser').hidden=true;$('bar').value=0;$('time').textContent='';reveal();focusOn($('toggle'));
-  try{
-    const url=item.url||safe(JSON.parse(await request({op:'link',path:season.path,id:item.id,token:batch.token})).u);
-    if(id!==playback)return;
-    if(!url)throw Error('Lien indisponible.');
-    target=url;
-    if(/\/(embed(?:-|\/)|player\/)|\.html?(?:[?#]|$)/i.test(url)){
-      failure('Ce lecteur a sa propre page. Essaie un autre lecteur ou ouvre-le dans le navigateur.');return;
+  if(view==='player')remember();
+  stop();const session=playback;episode=i;host=h;
+  const list=batch.episodes[i];
+  if(!list||!list.length)return;
+  screen('player');$('next').disabled=!(batch.episodes[i+1]||[]).length;
+  $('other').disabled=list.length<2;$('browser').hidden=false;$('retryPlayback').hidden=true;
+  $('bar').value=0;$('time').textContent='';setTransport(false);reveal();focusOn($('exit'));
+  let tried=0,externalCount=0;
+  async function tryNext(){
+    if(session!==playback||view!=='player')return;
+    if(tried>=list.length){
+      failure(externalCount===list.length?'Les lecteurs proposés ouvrent des pages externes. Leur vidéo directe n’est pas disponible dans Yoru.':'La lecture a échoué sur les sources disponibles. Ouvre la saison sur Anime-Sama ou réessaie.');
+      return;
     }
-    video.src=url;
-    const p=video.play();if(p)await p;
-  }catch(e){if(id===playback)failure('Lecture impossible. Essaie un autre lecteur ou le navigateur.');}
+    resetMedia();
+    const index=(h+tried)%list.length,item=list[index];tried++;host=index;
+    const attempt=attemptSerial;
+    $('now').textContent=label(selected)+' · '+season.label+' · Ép. '+(i+1)+' · '+item.host;
+    $('error').textContent='Essai du lecteur '+tried+' / '+list.length+'…';setTransport(false);reveal();
+    try{
+      const url=item.url||safe(JSON.parse(await request({op:'link',path:season.path,id:item.id,token:batch.token})).u);
+      if(session!==playback||attempt!==attemptSerial||view!=='player')return;
+      if(!url){tryNext();return;}
+      if(externalPlayer(url)){externalCount++;tryNext();return;}
+      let failed=false;
+      const fail=()=>{if(failed||session!==playback)return;failed=true;tryNext();};
+      if(nativeAPI()&&/\.(?:mp4|m4v|m3u8)(?:[?#]|$)/i.test(url))startNative(url,fail);
+      else startHtml(url,fail);
+    }catch(e){if(session===playback&&attempt===attemptSerial)tryNext();}
+  }
+  tryNext();
 }
-video.onloadedmetadata=()=>{
-  const t=read(positionKey(),0);
-  if(t>0&&t<video.duration-5)video.currentTime=t;
+function seek(delta){
+  const d=duration();if(!engine||!Number.isFinite(d)||d<=0)return;
+  const t=Math.min(Math.max(0,d-0.25),Math.max(0,position()+delta));
+  try{if(engine==='native')av.seekTo(Math.max(1,Math.floor(t*1000)));else video.currentTime=t;}catch(e){}
+  reveal();
+}
+function pauseMedia(){
+  if(!engine)return;
+  try{
+    if(engine==='native'){if(!nativePaused){av.pause();nativePaused=true;remember();$('toggle').textContent='Lecture';reveal();}}
+    else video.pause();
+  }catch(e){}
+}
+$('toggle').onclick=()=>{
+  if(!engine)return;
+  if(!paused()){pauseMedia();return;}
+  try{
+    if(engine==='native'){av.play();nativePaused=false;$('toggle').textContent='Pause';reveal();}
+    else{const p=video.play();if(p)p.catch(()=>{if(activeAttempt)activeAttempt();});}
+  }catch(e){if(activeAttempt)activeAttempt();}
 };
-video.onplaying=()=>{$('error').textContent='';$('toggle').textContent='Pause';save('last-'+selected.slug,{path:season.path,i:episode});storeRow('history',selected);reveal();};
-video.onpause=()=>{$('toggle').textContent='Lecture';remember();reveal();};
-video.onerror=()=>{if(view==='player'&&video.getAttribute('src'))failure('Vidéo incompatible ou indisponible.');};
-function clock(n){return Math.floor(n/60)+':'+('0'+Math.floor(n%60)).slice(-2);}
-let lastTime=0;
-video.ontimeupdate=()=>{
-  if(!Number.isFinite(video.duration)||!video.duration)return;
-  $('time').textContent=clock(video.currentTime)+' / '+clock(video.duration);
-  $('bar').value=video.currentTime/video.duration;
-  if(Date.now()-lastTime>5000){remember();lastTime=Date.now();}
-};
-video.onended=()=>{
-  save(positionKey(),0);save('seen-'+selected.slug,Math.max(episode+1,read('seen-'+selected.slug,0)));
-  reveal();focusOn($('next').disabled?$('exit'):$('next'));
-};
-function seek(delta){if(Number.isFinite(video.duration))video.currentTime=Math.min(video.duration,Math.max(0,video.currentTime+delta));reveal();}
-$('toggle').onclick=()=>{if(!video.getAttribute('src'))return;if(video.paused){const p=video.play();if(p)p.catch(()=>failure('Lecture impossible.'));}else video.pause();};
 $('exit').onclick=leave;$('next').onclick=()=>play(episode+1,0);
 $('other').onclick=()=>play(episode,(host+1)%batch.episodes[episode].length);
+$('retryPlayback').onclick=()=>play(episode,0);
 $('rewind').onclick=()=>seek(-10);$('forward').onclick=()=>seek(10);
-$('browser').onclick=()=>external(target||SITE+season.path);
-window.addEventListener('pagehide',remember);
+// Preserve source-site navigation/context. Never open the isolated embed host.
+$('browser').onclick=()=>{remember();external(SITE+season.path);};
+window.addEventListener('pagehide',()=>{remember();stop();});
+window.addEventListener('pageshow',e=>{if(e.persisted&&view==='player'){screen('detail');controls();focusOn($('episodes').children[episode]||$('watch'));}});
 function move(key){
   const root=$(view);
   const candidates=Array.from(root.querySelectorAll("button,input")).filter(el=>el.offsetParent!==null&&!el.disabled);
@@ -229,7 +358,7 @@ document.addEventListener('keydown',e=>{
   }
   if(view==='player'){
     const hidden=$('controls').hidden;
-    const media={415:()=>{if(video.paused)$('toggle').click();},19:()=>video.pause(),413:leave,10252:()=>$('toggle').click(),412:()=>seek(-10),417:()=>seek(10)};
+    const media={415:()=>{if(paused())$('toggle').click();},19:pauseMedia,413:leave,10252:()=>$('toggle').click(),412:()=>seek(-10),417:()=>seek(10)};
     if(media[e.keyCode]){e.preventDefault();media[e.keyCode]();return;}
     reveal();
     if(hidden&&!back){e.preventDefault();focusOn($('toggle'));if(k==='ArrowLeft'||k==='ArrowRight')seek(k==='ArrowLeft'?-10:10);return;}
